@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>简选商城</title><link rel="stylesheet" th:href="@{/css/shop.css}"></head>
+<body>
+<div th:replace="~{fragments/site :: siteNav}"></div>
+<main class="container">
+    <div th:replace="~{fragments/site :: notice}"></div>
+    <section class="hero">
+        <div><p class="eyebrow">GOOD THINGS, SIMPLY</p><h1>找到日常里的<br><em>喜欢与实用</em></h1><p>从数码小物到家居好物，轻松挑选适合自己的商品。</p><a class="button button-dark" href="#catalog">开始选购 <span>→</span></a></div>
+        <div class="hero-art"><div class="art-disc"></div><div class="art-card"><span>精选好物</span><strong>每天一点<br>生活灵感</strong><small>CURATED FOR YOU</small></div><div class="art-spark">✳</div></div>
+    </section>
+    <section class="feature-row" th:if="${!featured.isEmpty()}">
+        <div class="section-heading"><div><p class="eyebrow">EDITOR'S PICKS</p><h2>本周精选</h2></div><a href="#catalog">浏览全部 →</a></div>
+        <div class="feature-strip"><a class="feature-item" th:each="p : ${featured}" th:href="@{/product/{id}(id=${p.id})}">
+            <img th:if="${p.picture != null}" th:src="${p.picture}" th:alt="${p.gname}"><div th:if="${p.picture == null}" class="placeholder mini"><span>简选</span></div>
+            <div><span class="tag">精选</span><strong th:text="${p.gname}">商品名称</strong><b>¥<span th:text="${#numbers.formatDecimal(p.grprice,1,2)}">99.00</span></b></div>
+        </a></div>
+    </section>
+    <section class="catalog" id="catalog">
+        <aside class="categories"><p class="eyebrow">CATEGORIES</p><h3>商品分类</h3><a th:href="@{/}" th:classappend="${categoryId == null} ? ' active' : ''">全部商品</a><a th:each="c : ${categories}" th:href="@{/(categoryId=${c.id},q=${q})}" th:classappend="${categoryId != null and categoryId == c.id} ? ' active' : ''" th:text="${c.typename}">分类</a><div class="category-note"><span>✦</span><p>认真挑选<br>每一件好物</p></div></aside>
+        <div class="catalog-main">
+            <div class="section-heading"><div><p class="eyebrow">OUR COLLECTION</p><h2 th:text="${q != '' ? '搜索：' + q : '全部好物'}">全部好物</h2></div><span class="muted" th:text="${totalProducts + ' 件商品'}">0 件商品</span></div>
+            <div class="empty-state" th:if="${products.isEmpty()}"><span>⌕</span><h3>暂时没有找到商品</h3><p>试试换个关键词，或浏览其他分类。</p><a class="button button-outline" th:href="@{/}">查看全部商品</a></div>
+            <div class="product-grid" th:if="${!products.isEmpty()}">
+                <article class="product-card" th:each="p,stat : ${products}">
+                    <a class="product-image" th:href="@{/product/{id}(id=${p.id})}"><img th:if="${p.picture != null}" th:src="${p.picture}" th:alt="${p.gname}"><div th:if="${p.picture == null}" class="placeholder" th:classappend="${stat.index % 3 == 1} ? ' lilac' : (${stat.index % 3 == 2} ? ' sand' : '')"><span th:text="${p.typename}">分类</span><strong th:text="${#strings.substring(p.gname,0,1)}">品</strong></div><span class="badge" th:if="${p.isshow == 1}">人气精选</span></a>
+                    <div class="product-meta"><small th:text="${p.typename}">分类</small><a th:href="@{/product/{id}(id=${p.id})}" th:text="${p.gname}">商品标题</a><div class="price-line"><strong>¥<span th:text="${#numbers.formatDecimal(p.grprice,1,2)}">99.00</span></strong><del th:if="${p.goprice > p.grprice}" th:text="${'¥' + #numbers.formatDecimal(p.goprice,1,2)}">¥129.00</del><span class="stock" th:text="${'库存 ' + p.gstore}">库存 10</span></div></div>
+                </article>
+            </div>
+            <div class="pagination" th:if="${pages > 1}"><a th:if="${page > 1}" th:href="@{/(q=${q},categoryId=${categoryId},page=${page-1})}">← 上一页</a><span th:text="${page + ' / ' + pages}">1 / 1</span><a th:if="${page < pages}" th:href="@{/(q=${q},categoryId=${categoryId},page=${page+1})}">下一页 →</a></div>
+        </div>
+    </section>
+</main>
+<div th:replace="~{fragments/site :: siteFooter}"></div>
+</body></html>

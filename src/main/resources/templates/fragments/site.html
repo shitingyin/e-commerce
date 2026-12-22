@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<header th:fragment="siteNav" class="site-header">
+    <div class="nav-wrap">
+        <a class="brand" th:href="@{/}"><span class="brand-mark">S</span><span>简选商城</span></a>
+        <form class="search" th:action="@{/}" method="get">
+            <input type="search" name="q" th:value="${q}" placeholder="搜索你喜欢的商品" aria-label="商品搜索">
+            <button type="submit" aria-label="搜索">⌕</button>
+        </form>
+        <nav class="user-nav">
+            <a th:href="@{/favorites}">收藏</a>
+            <a th:href="@{/cart}">购物车 <span class="count" th:text="${cartCount}">0</span></a>
+            <a th:if="${userEmail == null}" th:href="@{/login}">登录</a>
+            <a th:if="${userEmail == null}" th:href="@{/register}">注册</a>
+            <a th:if="${userEmail != null}" th:href="@{/account}" th:text="${userEmail}">账户</a>
+            <form th:if="${userEmail != null}" th:action="@{/logout}" method="post"><button class="link-button">退出</button></form>
+        </nav>
+    </div>
+</header>
+<div th:fragment="notice" class="notice" th:if="${notice != null}" th:text="${notice}"></div>
+<footer th:fragment="siteFooter" class="site-footer">
+    <div><strong>简选商城</strong><span>简单浏览，安心选购。</span></div>
+    <a th:href="@{/admin/login}">管理员入口</a>
+</footer>
+</body>
+</html>
