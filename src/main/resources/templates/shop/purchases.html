@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>购买记录与评价 | 简选商城</title><link rel="stylesheet" th:href="@{/css/shop.css}"></head>
+<body>
+<div th:replace="~{fragments/site :: siteNav}"></div>
+<main class="container narrow page-content">
+    <div th:replace="~{fragments/site :: notice}"></div>
+    <div class="purchase-heading">
+        <div><p class="eyebrow">MY PURCHASES</p><h1 class="page-title">购买记录与评价</h1></div>
+        <a class="button button-outline" th:href="@{/orders}">查看订单记录 →</a>
+    </div>
+    <p class="small muted purchase-tip">这里展示已支付订单中的商品。只有亲自购买并完成支付的商品才可以评价，评价会展示在对应商品详情页。</p>
+    <div class="empty-state" th:if="${items.isEmpty()}">
+        <span>✦</span>
+        <h3>还没有可评价的购买记录</h3>
+        <p>先挑选喜欢的商品并完成模拟支付，再回到这里分享真实感受。</p>
+        <a class="button button-dark" th:href="@{/}">去逛逛</a>
+    </div>
+    <div class="purchase-list" th:if="${!items.isEmpty()}">
+        <article class="purchase-item" th:each="p : ${items}" th:id="${'product-' + p.id}">
+            <a class="purchase-thumb" th:href="@{/product/{id}(id=${p.id})}">
+                <img th:if="${p.picture != null}" th:src="${p.picture}" th:alt="${p.gname}">
+                <div th:if="${p.picture == null}" class="placeholder mini"><strong th:text="${#strings.substring(p.gname,0,1)}">品</strong></div>
+            </a>
+            <div class="purchase-main">
+                <div class="purchase-title">
+                    <a th:href="@{/product/{id}(id=${p.id})}" th:text="${p.gname}">商品名称</a>
+                    <span class="tag" th:text="${p.typename}">分类</span>
+                </div>
+                <small class="muted">已购买 <strong th:text="${p.purchasecount}">1</strong> 次 · 最近购买：<span th:text="${#dates.format(p.lastordered,'yyyy-MM-dd HH:mm')}">日期</span></small>
+                <div class="purchase-review" th:if="${p.rating != null}">
+                    <span class="review-stars" th:text="${'我的评价：★ ' + p.rating + ' 分'}">我的评价</span>
+                    <p th:text="${p.reviewcontent}">评价内容</p>
+                </div>
+            </div>
+            <div class="purchase-side">
+                <strong th:text="${'¥' + #numbers.formatDecimal(p.grprice,1,2)}">¥0.00</strong>
+                <details class="review-editor">
+                    <summary th:text="${p.rating == null ? '写评价' : '修改评价'}">写评价</summary>
+                    <form th:action="@{/reviews/save}" method="post">
+                        <input type="hidden" name="productId" th:value="${p.id}">
+                        <label>评分
+                            <select name="rating" required>
+                                <option th:each="star : ${#numbers.sequence(5,1,-1)}" th:value="${star}"
+                                        th:selected="${p.rating != null and p.rating == star}"
+                                        th:text="${star + ' 星'}">5 星</option>
+                            </select>
+                        </label>
+                        <label>评价内容
+                            <textarea name="content" rows="3" maxlength="300" required
+                                      placeholder="分享你的使用感受..." th:text="${p.reviewcontent}">评价内容</textarea>
+                        </label>
+                        <button class="button button-dark" type="submit">提交评价</button>
+                    </form>
+                </details>
+            </div>
+        </article>
+    </div>
+    <a class="back-link" th:href="@{/}">← 继续购物</a>
+</main>
+<div th:replace="~{fragments/site :: siteFooter}"></div>
+</body>
+</html>

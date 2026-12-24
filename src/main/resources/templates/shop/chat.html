@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>智能客服 | 简选商城</title><link rel="stylesheet" th:href="@{/css/shop.css}"></head>
+<body>
+<div th:replace="~{fragments/site :: siteNav}"></div>
+<main class="container narrow page-content">
+    <div th:replace="~{fragments/site :: notice}"></div>
+    <div class="chat-heading">
+        <div><p class="eyebrow">AI CUSTOMER CARE</p><h1 class="page-title">智能客服</h1></div>
+        <span class="chat-status"><span class="chat-status-dot"></span>本地商品知识库在线</span>
+    </div>
+    <p class="small muted chat-lead">可以问我商品的价格、库存、品类和推荐，也可以让我帮你按浏览偏好挑选商品。对话会同步保存在管理员端。</p>
+    <section class="chat-card">
+        <div class="chat-messages" id="chatMessages">
+            <div class="chat-row from-assistant" th:if="${chatMessages.isEmpty()}">
+                <div class="chat-avatar">AI</div>
+                <div class="chat-bubble">你好，我是简选商城的智能客服。你可以问我“无线蓝牙耳机多少钱”“有哪些家居商品”或“给我推荐几件商品”。</div>
+            </div>
+            <div class="chat-row" th:each="m : ${chatMessages}"
+                 th:classappend="${m.sender == 'user'} ? ' from-user' : ' from-assistant'">
+                <div class="chat-avatar" th:text="${m.sender == 'user'} ? '我' : 'AI'">AI</div>
+                <div class="chat-bubble" th:text="${m.content}">回复内容</div>
+            </div>
+        </div>
+        <form class="chat-form" th:action="@{/chat/send}" method="post">
+            <input id="chat-input" name="message" maxlength="500" required autocomplete="off"
+                   placeholder="例如：机械键盘多少钱？" aria-label="输入咨询内容">
+            <button class="button button-dark" type="submit">发送</button>
+        </form>
+        <div class="chat-suggestions">
+            <span>试试这样问：</span>
+            <button type="button" data-chat-suggestion="无线蓝牙耳机多少钱？">无线蓝牙耳机多少钱？</button>
+            <button type="button" data-chat-suggestion="机械键盘还有库存吗？">机械键盘还有库存吗？</button>
+            <button type="button" data-chat-suggestion="有哪些家居商品？">有哪些家居商品？</button>
+            <button type="button" data-chat-suggestion="给我推荐几件商品。">给我推荐几件商品</button>
+        </div>
+    </section>
+    <a class="back-link" th:href="@{/}">← 返回商城首页</a>
+</main>
+<div th:replace="~{fragments/site :: siteFooter}"></div>
+<script>
+    (function () {
+        var box = document.getElementById('chatMessages');
+        if (box) box.scrollTop = box.scrollHeight;
+        document.querySelectorAll('[data-chat-suggestion]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var input = document.getElementById('chat-input');
+                input.value = button.getAttribute('data-chat-suggestion');
+                input.focus();
+            });
+        });
+    })();
+</script>
+</body>
+</html>

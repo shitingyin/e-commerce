@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<article th:fragment="card(p, idx)" class="product-card">
+    <a class="product-image" th:href="@{/product/{id}(id=${p.id})}">
+        <img th:if="${p.picture != null}" th:src="${p.picture}" th:alt="${p.gname}">
+        <div th:if="${p.picture == null}" class="placeholder"
+             th:classappend="${idx % 3 == 1} ? ' lilac' : (${idx % 3 == 2} ? ' sand' : '')">
+            <span th:text="${p.typename}">分类</span>
+            <strong th:text="${#strings.substring(p.gname,0,1)}">品</strong>
+        </div>
+        <span class="badge" th:if="${p.isshow == 1}">人气精选</span>
+        <span class="heat-badge" th:if="${p['clicks'] != null and p['clicks'] > 0}"
+              th:text="${'热度 ' + p['clicks']}">热度 0</span>
+    </a>
+    <div class="product-meta">
+        <small th:text="${p.typename}">分类</small>
+        <a th:href="@{/product/{id}(id=${p.id})}" th:text="${p.gname}">商品标题</a>
+        <div class="rating-line">
+            <th:block th:if="${p['reviewcount'] != null and p['reviewcount'] > 0}">
+                <span class="rating-star">★</span>
+                <strong th:text="${#numbers.formatDecimal(p['avgrating'],1,1)}">5.0</strong>
+                <span th:text="${'(' + p['reviewcount'] + ' 条评价)'}">(1 条评价)</span>
+            </th:block>
+            <span class="no-rating" th:if="${p['reviewcount'] == null or p['reviewcount'] == 0}">暂无评分</span>
+        </div>
+        <div class="price-line">
+            <strong>¥<span th:text="${#numbers.formatDecimal(p.grprice,1,2)}">99.00</span></strong>
+            <del th:if="${p.goprice > p.grprice}" th:text="${'¥' + #numbers.formatDecimal(p.goprice,1,2)}">¥129.00</del>
+            <span class="stock" th:text="${'库存 ' + p.gstore}">库存 10</span>
+        </div>
+    </div>
+</article>
+</body>
+</html>

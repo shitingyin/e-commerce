@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>创新点说明 | 简选商城</title><link rel="stylesheet" th:href="@{/css/shop.css}"></head>
+<body>
+<div th:replace="~{fragments/site :: siteNav}"></div>
+<main class="container narrow page-content">
+    <div th:replace="~{fragments/site :: notice}"></div>
+    <p class="eyebrow">SMARTER SHOPPING</p>
+    <h1 class="page-title">创新点说明</h1>
+    <p class="innovation-lead">从购买信任、智能服务到场景化选购，这些功能都围绕真实购物体验设计，并且已经接入现有的商品、订单、购物车和后台流程。</p>
+
+    <div class="innovation-group-title">
+        <div><p class="eyebrow">UPGRADED FEATURES</p><h2>进阶创新</h2></div>
+        <span class="muted">本次新增的三项体验升级</span>
+    </div>
+    <div class="innovation-grid">
+        <article class="innovation-card featured">
+            <span class="innovation-badge">NEW</span>
+            <span class="innovation-no">01</span>
+            <h2>AI 智能客服</h2>
+            <p>顾客可以在客服对话中询问商城中任意商品的价格、库存、所属品类和点击热度，也可以让客服根据浏览偏好推荐商品。回答基于本地商品知识库生成，断网也能使用。</p>
+            <p>客服对话会同步保存，管理员可以在后台查看完整的顾客咨询记录。</p>
+            <p class="innovation-entry">体验入口：右下角“智能客服” · 管理员端“客服对话”</p>
+            <div class="innovation-links">
+                <a class="table-link" th:href="@{/chat}">打开智能客服 →</a>
+                <a class="table-link" th:href="@{/admin/chat}">管理员查看对话 →</a>
+            </div>
+        </article>
+        <article class="innovation-card featured">
+            <span class="innovation-badge">NEW</span>
+            <span class="innovation-no">02</span>
+            <h2>购买记录与真实评价</h2>
+            <p>登录后可以查看自己已支付订单中的商品购买记录，并对买过的商品打分和写评价。只有已购买并完成支付的商品才允许评价，避免未购买用户刷评价。</p>
+            <p>评价支持修改，并会展示在商品详情页的平均分和评价列表中；首页商品卡片也会展示平均星级，平均分保留一位小数，所有访客都能看到。</p>
+            <p class="innovation-entry">体验入口：顶部“购买记录”、商品详情页“用户评价”</p>
+            <div class="innovation-links">
+                <a class="table-link" th:href="@{/purchases}">查看购买记录 →</a>
+                <a class="table-link" th:href="@{/}">去商品详情页 →</a>
+            </div>
+        </article>
+        <article class="innovation-card featured">
+            <span class="innovation-badge">NEW</span>
+            <span class="innovation-no">03</span>
+            <h2>场景组合购</h2>
+            <p>首页准备了“高效学习”“居家舒适”“通勤数码”三套场景组合，用户不必逐件搜索和加购，点击一次即可把整套商品加入购物车。</p>
+            <p>如果组合中任意商品库存不足，整个加购操作会自动回滚，避免出现半套商品。</p>
+            <p class="innovation-entry">体验入口：首页“场景组合购”</p>
+            <div class="innovation-links">
+                <a class="table-link" th:href="${'/#bundles'}">查看场景组合 →</a>
+            </div>
+        </article>
+    </div>
+
+    <div class="innovation-group-title">
+        <div><p class="eyebrow">SMART DISCOVERY</p><h2>智能推荐与发现</h2></div>
+        <span class="muted">来自真实浏览行为的个性化体验</span>
+    </div>
+    <div class="innovation-grid">
+        <article class="innovation-card">
+            <span class="innovation-no">04</span>
+            <h2>猜你喜欢</h2>
+            <p>记录商品点击次数和用户品类偏好，在商品详情页推荐同品类、热度更高的在售商品，在首页根据用户最常浏览的品类生成推荐。</p>
+            <p class="innovation-entry">体验入口：首页“猜你喜欢”、商品详情页底部</p>
+            <a class="table-link" th:href="${'/#recommend'}">去首页体验 →</a>
+        </article>
+        <article class="innovation-card">
+            <span class="innovation-no">05</span>
+            <h2>浏览足迹</h2>
+            <p>自动记录最近浏览过的商品，首页展示足迹卡片，方便随时回看和对比，也可以一键清空足迹。</p>
+            <p class="innovation-entry">体验入口：首页“浏览足迹”</p>
+            <a class="table-link" th:href="${'/#history'}">查看浏览足迹 →</a>
+        </article>
+        <article class="innovation-card">
+            <span class="innovation-no">06</span>
+            <h2>人气热销榜</h2>
+            <p>根据全站真实点击次数实时排序，展示当前在售商品中的人气前 5 名，让热门好物更容易被发现。</p>
+            <p class="innovation-entry">体验入口：首页“人气热销榜”</p>
+            <a class="table-link" th:href="${'/#ranking'}">查看热销榜 →</a>
+        </article>
+    </div>
+
+    <section class="innovation-tip">
+        <h2>想自行调整？</h2>
+        <p>智能客服回答逻辑在 <code>ChatService</code> 和 <code>ChatController</code>；评价资格和组合购逻辑在 <code>ShopService</code>；评价规则要求支付状态为已支付；场景组合的商品名称在 <code>ShopService.BUNDLES</code>；数据库表结构在 <code>schema.sql</code>；本页文案可直接修改本模板。</p>
+    </section>
+    <a class="back-link" th:href="@{/}">← 返回商城首页</a>
+</main>
+<div th:replace="~{fragments/site :: siteFooter}"></div>
+</body>
+</html>

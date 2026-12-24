@@ -4,8 +4,45 @@
 <body><div th:replace="~{fragments/site :: siteNav}"></div><main class="container narrow">
     <div th:replace="~{fragments/site :: notice}"></div><p class="breadcrumb"><a th:href="@{/}">首页</a> / <span th:text="${product.typename}">分类</span> / <span th:text="${product.gname}">商品</span></p>
     <section class="detail-layout"><div class="detail-image"><img th:if="${product.picture != null}" th:src="${product.picture}" th:alt="${product.gname}"><div th:if="${product.picture == null}" class="placeholder detail-placeholder"><span th:text="${product.typename}">分类</span><strong th:text="${#strings.substring(product.gname,0,1)}">品</strong></div></div>
-        <div class="detail-info"><p class="eyebrow" th:text="${product.typename}">商品分类</p><h1 th:text="${product.gname}">商品名称</h1><p class="detail-copy">简选商城为你挑选的日常好物。商品价格、库存和分类信息由后台维护。</p><div class="detail-price">¥<span th:text="${#numbers.formatDecimal(product.grprice,1,2)}">99.00</span><del th:if="${product.goprice > product.grprice}" th:text="${'¥' + #numbers.formatDecimal(product.goprice,1,2)}">¥129.00</del></div><p class="availability" th:classappend="${product.gstore > 0} ? ' in-stock' : ' sold-out'" th:text="${product.gstore > 0 ? '有货 · 库存 ' + product.gstore : '暂时缺货'}">有货</p>
-            <form th:if="${product.gstore > 0}" class="buy-form" th:action="@{/cart/add}" method="post"><input type="hidden" name="productId" th:value="${product.id}"><label for="quantity">购买数量</label><input id="quantity" type="number" name="quantity" value="1" min="1" th:max="${product.gstore}"><button class="button button-dark" type="submit">加入购物车</button></form>
+        <div class="detail-info"><p class="eyebrow" th:text="${product.typename}">商品分类</p><h1 th:text="${product.gname}">商品名称</h1><p class="detail-copy">简选商城为你挑选的日常好物。商品价格、库存和分类信息由后台维护。</p><div class="detail-price"><th:block th:if="${product.flashprice != null}"><span class="flash-price-tag">⚡ 秒杀价</span>¥<span th:text="${#numbers.formatDecimal(product.flashprice,1,2)}">99.00</span><del th:text="${'¥' + #numbers.formatDecimal(product.grprice,1,2)}">¥129.00</del></th:block><th:block th:if="${product.flashprice == null}">¥<span th:text="${#numbers.formatDecimal(product.grprice,1,2)}">99.00</span><del th:if="${product.goprice > product.grprice}" th:text="${'¥' + #numbers.formatDecimal(product.goprice,1,2)}">¥129.00</del></th:block></div><p class="detail-flash-note" th:if="${product.flashprice != null}">⚡ 限时秒杀进行中，手慢无！</p><p class="availability" th:classappend="${product.gstore > 0} ? ' in-stock' : ' sold-out'" th:text="${product.gstore > 0 ? '有货 · 库存 ' + product.gstore : '暂时缺货'}">有货</p>
+            <p class="small muted heat-line">人气：已被点击 <strong th:text="${product.clicks}">0</strong> 次</p>
+            <form th:if="${product.gstore > 0}" class="buy-form" th:action="@{/cart/add}" method="post"><input type="hidden" name="productId" th:value="${product.id}"><label for="quantity">购买数量</label><input id="quantity" type="number" name="quantity" value="1" min="1" th:max="${product.gstore}"><button class="button button-dark" type="submit" th:text="${product.flashprice != null ? '立即秒杀' : '加入购物车'}">加入购物车</button></form>
             <form th:action="@{/favorites/{id}/add(id=${product.id})}" method="post"><button class="button button-outline" type="submit">♡ 收藏商品</button></form><p class="small muted">登录后可以使用购物车、收藏和订单功能。</p>
         </div></section><a class="back-link" th:href="@{/}">← 返回商品列表</a>
+    <section class="recommend-section product-recommend" th:if="${!recommendations.isEmpty()}">
+        <div class="section-heading">
+            <div><p class="eyebrow">YOU MAY ALSO LIKE</p><h2>猜你喜欢</h2></div>
+            <span class="muted">和这件商品同品类，近期更受欢迎</span>
+        </div>
+        <div class="product-grid recommend-grid">
+            <th:block th:each="p, pStat : ${recommendations}">
+                <article th:replace="~{fragments/product-card :: card(${p}, ${pStat.index})}"></article>
+            </th:block>
+        </div>
+    </section>
+    <section class="review-section" id="reviews">
+        <div class="section-heading">
+            <div><p class="eyebrow">CUSTOMER VOICES</p><h2>用户评价</h2></div>
+            <span class="muted" th:if="${reviewSummary.reviewcount > 0}"
+                  th:text="${'平均 ' + #numbers.formatDecimal(reviewSummary.avgrating,1,1) + ' 分 · ' + reviewSummary.reviewcount + ' 条评价'}">平均 5.0 分</span>
+            <span class="muted" th:if="${reviewSummary.reviewcount == 0}">暂无评价</span>
+        </div>
+        <div class="empty-state" th:if="${reviews.isEmpty()}">
+            <span>☆</span>
+            <h3>还没有评价</h3>
+            <p>购买并完成支付后，可以在“购买记录”中写下真实感受。</p>
+            <a class="button button-outline" th:if="${userEmail != null}" th:href="@{/purchases}">去评价已购商品</a>
+            <a class="button button-outline" th:if="${userEmail == null}" th:href="@{/login}">登录后评价</a>
+        </div>
+        <div class="review-list" th:if="${!reviews.isEmpty()}">
+            <article class="review-item" th:each="r : ${reviews}">
+                <div class="review-head">
+                    <strong th:text="${r.reviewer}">已购用户</strong>
+                    <span class="review-stars" th:text="${'★ ' + r.rating + ' 分'}">★ 5 分</span>
+                </div>
+                <p th:text="${r.content}">评价内容</p>
+                <small th:text="${#dates.format(r.createdat,'yyyy-MM-dd HH:mm')}">日期</small>
+            </article>
+        </div>
+    </section>
 </main><div th:replace="~{fragments/site :: siteFooter}"></div></body></html>

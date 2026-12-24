@@ -18,6 +18,7 @@ public class AuthInterceptor implements HandlerInterceptor {
             }
         } else if (uri.startsWith("/cart/") || uri.equals("/cart")
                 || uri.startsWith("/favorites") || uri.startsWith("/orders")
+                || uri.startsWith("/purchases") || uri.startsWith("/reviews")
                 || uri.startsWith("/account")) {
             if (request.getSession().getAttribute("userId") == null) {
                 response.sendRedirect("/login?required=1");

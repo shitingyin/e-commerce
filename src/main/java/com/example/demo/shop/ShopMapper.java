@@ -1,5 +1,7 @@
 package com.example.demo.shop;
 
+import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.annotations.Insert;
@@ -30,37 +32,93 @@ public interface ShopMapper {
     int deleteCategory(@Param("id") long id);
 
     @Select({"<script>",
-            "SELECT g.id, g.gname, g.goprice, g.grprice, g.gstore, g.gpicture AS picture, g.isshow, g.goodstype_id AS categoryId, t.typename",
-            "FROM goods g JOIN goodstype t ON t.id=g.goodstype_id",
+            "SELECT g.id, g.gname, g.goprice, g.grprice, g.gstore, g.gpicture AS picture, g.isshow, g.goodstype_id AS categoryid, t.typename, COALESCE(pc.click_count,0) AS clicks, COALESCE(rs.avgrating,0) AS avgrating, COALESCE(rs.reviewcount,0) AS reviewcount, fs.flash_price AS flashprice",
+            "FROM goods g JOIN goodstype t ON t.id=g.goodstype_id LEFT JOIN product_click pc ON pc.goodstable_id=g.id",
+            "LEFT JOIN flash_sale fs ON fs.goodstable_id=g.id",
+            "LEFT JOIN (SELECT goodstable_id, AVG(rating) AS avgrating, COUNT(*) AS reviewcount FROM product_review GROUP BY goodstable_id) rs ON rs.goodstable_id=g.id",
             "<where>",
-            "<if test='q != null and q != \"\"'> AND g.gname LIKE CONCAT('%', #{q}, '%') </if>",
+            "<if test='q != null and q != \"\"'> AND REPLACE(LOWER(g.gname), ' ', '') LIKE LOWER(CONCAT('%', REPLACE(#{q}, ' ', ''), '%')) </if>",
             "<if test='categoryId != null'> AND g.goodstype_id=#{categoryId} </if>",
             "<if test='availableOnly'> AND g.gstore &gt; 0 </if>",
+            "<if test='excludeFlash'> AND NOT EXISTS (SELECT 1 FROM flash_sale fs2 WHERE fs2.goodstable_id=g.id) </if>",
             "</where> ORDER BY g.id DESC LIMIT #{size} OFFSET #{offset}",
             "</script>"})
     List<Map<String, Object>> products(@Param("q") String q,
                                        @Param("categoryId") Long categoryId,
                                        @Param("availableOnly") boolean availableOnly,
+                                       @Param("excludeFlash") boolean excludeFlash,
                                        @Param("offset") int offset,
                                        @Param("size") int size);
 
     @Select({"<script>", "SELECT COUNT(*) FROM goods g",
             "<where>",
-            "<if test='q != null and q != \"\"'> AND g.gname LIKE CONCAT('%', #{q}, '%') </if>",
+            "<if test='q != null and q != \"\"'> AND REPLACE(LOWER(g.gname), ' ', '') LIKE LOWER(CONCAT('%', REPLACE(#{q}, ' ', ''), '%')) </if>",
             "<if test='categoryId != null'> AND g.goodstype_id=#{categoryId} </if>",
             "<if test='availableOnly'> AND g.gstore &gt; 0 </if>",
+            "<if test='excludeFlash'> AND NOT EXISTS (SELECT 1 FROM flash_sale fs WHERE fs.goodstable_id=g.id) </if>",
             "</where>", "</script>"})
     int countProducts(@Param("q") String q,
                       @Param("categoryId") Long categoryId,
-                      @Param("availableOnly") boolean availableOnly);
+                      @Param("availableOnly") boolean availableOnly,
+                      @Param("excludeFlash") boolean excludeFlash);
 
-    @Select("SELECT g.id,g.gname,g.grprice,g.gpicture AS picture,g.isshow FROM goods g "
-            + "WHERE g.isshow=1 AND g.gstore>0 ORDER BY g.id DESC LIMIT 4")
+    @Select("SELECT g.id,g.gname,g.grprice,g.gpicture AS picture,g.isshow, "
+            + "COALESCE(rs.avgrating,0) AS avgrating, COALESCE(rs.reviewcount,0) AS reviewcount "
+            + "FROM goods g LEFT JOIN (SELECT goodstable_id, AVG(rating) AS avgrating, COUNT(*) AS reviewcount "
+            + "FROM product_review GROUP BY goodstable_id) rs ON rs.goodstable_id=g.id "
+            + "WHERE g.isshow=1 AND g.gstore>0 AND NOT EXISTS (SELECT 1 FROM flash_sale fs WHERE fs.goodstable_id=g.id) "
+            + "ORDER BY g.id DESC LIMIT 4")
     List<Map<String, Object>> featuredProducts();
 
-    @Select("SELECT g.id, g.gname, g.goprice, g.grprice, g.gstore, g.gpicture AS picture, g.isshow, g.goodstype_id AS categoryId, t.typename "
-            + "FROM goods g JOIN goodstype t ON t.id=g.goodstype_id WHERE g.id=#{id}")
+    @Select("SELECT g.id, g.gname, g.goprice, g.grprice, g.gstore, g.gpicture AS picture, g.isshow, g.goodstype_id AS categoryid, t.typename, "
+            + "COALESCE(pc.click_count,0) AS clicks, fs.flash_price AS flashprice "
+            + "FROM goods g JOIN goodstype t ON t.id=g.goodstype_id "
+            + "LEFT JOIN product_click pc ON pc.goodstable_id=g.id "
+            + "LEFT JOIN flash_sale fs ON fs.goodstable_id=g.id WHERE g.id=#{id}")
     Map<String, Object> product(@Param("id") long id);
+
+    @Insert("INSERT INTO product_click(goodstable_id,click_count,last_clicked_at) VALUES(#{productId},1,CURRENT_TIMESTAMP) "
+            + "ON DUPLICATE KEY UPDATE click_count=click_count+1,last_clicked_at=CURRENT_TIMESTAMP")
+    int recordProductClick(@Param("productId") long productId);
+
+    @Insert("INSERT INTO user_product_click(busertable_id,goodstable_id,click_count,last_clicked_at) "
+            + "VALUES(#{userId},#{productId},1,CURRENT_TIMESTAMP) "
+            + "ON DUPLICATE KEY UPDATE click_count=click_count+1,last_clicked_at=CURRENT_TIMESTAMP")
+    int recordUserProductClick(@Param("userId") long userId, @Param("productId") long productId);
+
+    @Select("SELECT g.goodstype_id FROM user_product_click upc JOIN goods g ON g.id=upc.goodstable_id "
+            + "WHERE upc.busertable_id=#{userId} GROUP BY g.goodstype_id "
+            + "ORDER BY SUM(upc.click_count) DESC, MAX(upc.last_clicked_at) DESC LIMIT 1")
+    Long favoriteCategoryByUser(@Param("userId") long userId);
+
+    @Select({"<script>",
+            "SELECT g.id, g.gname, g.goprice, g.grprice, g.gstore, g.gpicture AS picture, g.isshow, g.goodstype_id AS categoryid, t.typename, COALESCE(pc.click_count,0) AS clicks, COALESCE(rs.avgrating,0) AS avgrating, COALESCE(rs.reviewcount,0) AS reviewcount",
+            "FROM goods g JOIN goodstype t ON t.id=g.goodstype_id LEFT JOIN product_click pc ON pc.goodstable_id=g.id",
+            "LEFT JOIN (SELECT goodstable_id, AVG(rating) AS avgrating, COUNT(*) AS reviewcount FROM product_review GROUP BY goodstable_id) rs ON rs.goodstable_id=g.id",
+            "WHERE g.goodstype_id=#{categoryId} AND g.gstore > 0 AND NOT EXISTS (SELECT 1 FROM flash_sale fs2 WHERE fs2.goodstable_id=g.id)",
+            "<if test='excludeId != null'> AND g.id != #{excludeId} </if>",
+            "ORDER BY clicks DESC, g.id DESC LIMIT #{limit}",
+            "</script>"})
+    List<Map<String, Object>> recommendByCategory(@Param("categoryId") long categoryId,
+                                                  @Param("excludeId") Long excludeId,
+                                                  @Param("limit") int limit);
+
+    @Select("SELECT g.id, g.gname, g.goprice, g.grprice, g.gstore, g.gpicture AS picture, g.isshow, g.goodstype_id AS categoryid, t.typename, "
+            + "COALESCE(pc.click_count,0) AS clicks, COALESCE(rs.avgrating,0) AS avgrating, COALESCE(rs.reviewcount,0) AS reviewcount "
+            + "FROM goods g JOIN goodstype t ON t.id=g.goodstype_id LEFT JOIN product_click pc ON pc.goodstable_id=g.id "
+            + "LEFT JOIN (SELECT goodstable_id, AVG(rating) AS avgrating, COUNT(*) AS reviewcount FROM product_review GROUP BY goodstable_id) rs ON rs.goodstable_id=g.id "
+            + "WHERE g.gstore > 0 AND NOT EXISTS (SELECT 1 FROM flash_sale fs2 WHERE fs2.goodstable_id=g.id) "
+            + "ORDER BY clicks DESC, g.id DESC LIMIT #{limit}")
+    List<Map<String, Object>> popularProducts(@Param("limit") int limit);
+
+    @Select({"<script>",
+            "SELECT g.id, g.gname, g.goprice, g.grprice, g.gstore, g.gpicture AS picture, g.isshow, g.goodstype_id AS categoryid, t.typename, COALESCE(pc.click_count,0) AS clicks, COALESCE(rs.avgrating,0) AS avgrating, COALESCE(rs.reviewcount,0) AS reviewcount",
+            "FROM goods g JOIN goodstype t ON t.id=g.goodstype_id LEFT JOIN product_click pc ON pc.goodstable_id=g.id",
+            "LEFT JOIN (SELECT goodstable_id, AVG(rating) AS avgrating, COUNT(*) AS reviewcount FROM product_review GROUP BY goodstable_id) rs ON rs.goodstable_id=g.id",
+            "WHERE g.id IN <foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach>",
+            "AND NOT EXISTS (SELECT 1 FROM flash_sale fs2 WHERE fs2.goodstable_id=g.id)",
+            "</script>"})
+    List<Map<String, Object>> productsByIds(@Param("ids") List<Long> ids);
 
     @Insert("INSERT INTO goods(gname,goprice,grprice,gstore,gpicture,isshow,goodstype_id) "
             + "VALUES(#{gname},#{goprice},#{grprice},#{gstore},#{gpicture},#{isshow},#{categoryId})")
@@ -100,8 +158,11 @@ public interface ShopMapper {
             + "ON DUPLICATE KEY UPDATE shoppingnum=shoppingnum+VALUES(shoppingnum)")
     int addCart(@Param("userId") long userId, @Param("productId") long productId, @Param("quantity") int quantity);
 
-    @Select("SELECT c.id AS cartId,c.shoppingnum,g.id AS productId,g.gname,g.grprice,g.gstore,g.gpicture AS picture,"
-            + "(c.shoppingnum*g.grprice) AS lineTotal FROM cart c JOIN goods g ON g.id=c.goodstable_id "
+    @Select("SELECT c.id AS cartid,c.shoppingnum,g.id AS productid,g.gname,"
+            + "COALESCE(fs.flash_price,g.grprice) AS grprice,g.gstore,g.gpicture AS picture,"
+            + "(c.shoppingnum*COALESCE(fs.flash_price,g.grprice)) AS linetotal "
+            + "FROM cart c JOIN goods g ON g.id=c.goodstable_id "
+            + "LEFT JOIN flash_sale fs ON fs.goodstable_id=g.id "
             + "WHERE c.busertable_id=#{userId} ORDER BY c.id DESC")
     List<Map<String, Object>> cartRows(@Param("userId") long userId);
 
@@ -152,7 +213,7 @@ public interface ShopMapper {
             + "WHERE ob.id=#{orderId} AND ob.busertable_id=#{userId}")
     Map<String, Object> userOrder(@Param("orderId") long orderId, @Param("userId") long userId);
 
-    @Select("SELECT od.shoppingnum,od.unit_price AS unitPrice,g.id AS productId,g.gname,g.gpicture "
+    @Select("SELECT od.shoppingnum,od.unit_price AS unitprice,g.id AS productid,g.gname,g.gpicture "
             + "FROM orderdetail od JOIN goods g ON g.id=od.goodstable_id WHERE od.orderbasetable_id=#{orderId}")
     List<Map<String, Object>> orderDetails(@Param("orderId") long orderId);
 
@@ -179,9 +240,9 @@ public interface ShopMapper {
     @Select("SELECT COUNT(*) FROM goods")
     int countAllProducts();
 
-    @Select("SELECT DATE_FORMAT(orderdate,'%Y-%m') AS month,COALESCE(SUM(amount),0) AS sales "
-            + "FROM orderbase WHERE status=1 AND orderdate >= DATE_SUB(CURDATE(),INTERVAL 11 MONTH) "
-            + "GROUP BY DATE_FORMAT(orderdate,'%Y-%m') ORDER BY month")
+    @Select("SELECT CONCAT(YEAR(orderdate),'-',LPAD(MONTH(orderdate),2,'0')) AS salemonth,COALESCE(SUM(amount),0) AS sales "
+            + "FROM orderbase WHERE status=1 AND orderdate >= TIMESTAMPADD(MONTH,-11,CURRENT_DATE) "
+            + "GROUP BY CONCAT(YEAR(orderdate),'-',LPAD(MONTH(orderdate),2,'0')) ORDER BY salemonth")
     List<Map<String, Object>> monthlySales();
 
     @Select("SELECT t.typename,COALESCE(SUM(CASE WHEN ob.id IS NOT NULL THEN od.shoppingnum*od.unit_price ELSE 0 END),0) AS sales "
@@ -193,4 +254,94 @@ public interface ShopMapper {
 
     @Select("SELECT COUNT(*) FROM orderdetail WHERE goodstable_id=#{id}")
     int countOrderDetailsForProduct(@Param("id") long id);
+
+    /* ---------- 购买记录与评价 ---------- */
+
+    @Select("SELECT g.id, g.gname, g.gpicture AS picture, g.grprice, t.typename, "
+            + "COUNT(DISTINCT ob.id) AS purchasecount, MAX(ob.orderdate) AS lastordered, "
+            + "MAX(pr.rating) AS rating, MAX(pr.content) AS reviewcontent, MAX(pr.updated_at) AS reviewedat "
+            + "FROM orderdetail od JOIN orderbase ob ON ob.id=od.orderbasetable_id AND ob.status=1 "
+            + "JOIN goods g ON g.id=od.goodstable_id JOIN goodstype t ON t.id=g.goodstype_id "
+            + "LEFT JOIN product_review pr ON pr.goodstable_id=g.id AND pr.busertable_id=ob.busertable_id "
+            + "WHERE ob.busertable_id=#{userId} GROUP BY g.id,g.gname,g.gpicture,g.grprice,t.typename "
+            + "ORDER BY lastordered DESC, g.id DESC")
+    List<Map<String, Object>> purchasedProducts(@Param("userId") long userId);
+
+    @Select("SELECT COUNT(*) FROM orderdetail od JOIN orderbase ob ON ob.id=od.orderbasetable_id "
+            + "WHERE ob.busertable_id=#{userId} AND ob.status=1 AND od.goodstable_id=#{productId}")
+    int countPaidPurchase(@Param("userId") long userId, @Param("productId") long productId);
+
+    @Insert("INSERT INTO product_review(busertable_id,goodstable_id,rating,content,created_at,updated_at) "
+            + "VALUES(#{userId},#{productId},#{rating},#{content},CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) "
+            + "ON DUPLICATE KEY UPDATE rating=#{rating},content=#{content},updated_at=CURRENT_TIMESTAMP")
+    int saveReview(@Param("userId") long userId, @Param("productId") long productId,
+                   @Param("rating") int rating, @Param("content") String content);
+
+    @Select("SELECT COUNT(*) AS reviewcount, COALESCE(AVG(rating),0) AS avgrating "
+            + "FROM product_review WHERE goodstable_id=#{productId}")
+    Map<String, Object> productReviewSummary(@Param("productId") long productId);
+
+    @Select("SELECT r.rating, r.content, r.created_at AS createdat, "
+            + "CONCAT(SUBSTRING(u.bemail,1,2),'***') AS reviewer "
+            + "FROM product_review r JOIN busertable u ON u.id=r.busertable_id "
+            + "WHERE r.goodstable_id=#{productId} ORDER BY r.updated_at DESC, r.id DESC LIMIT #{limit}")
+    List<Map<String, Object>> productReviews(@Param("productId") long productId, @Param("limit") int limit);
+
+    /* ---------- 智能客服对话 ---------- */
+
+    @Insert("INSERT INTO chat_message(session_key,busertable_id,sender,content,created_at) "
+            + "VALUES(#{sessionKey},#{userId},#{sender},#{content},CURRENT_TIMESTAMP)")
+    int insertChatMessage(@Param("sessionKey") String sessionKey, @Param("userId") Long userId,
+                          @Param("sender") String sender, @Param("content") String content);
+
+    @Select("SELECT sender, content, created_at AS createdat FROM chat_message "
+            + "WHERE session_key=#{sessionKey} ORDER BY id")
+    List<Map<String, Object>> chatMessages(@Param("sessionKey") String sessionKey);
+
+    @Select("SELECT cm.session_key AS sessionkey, COALESCE(MAX(u.bemail),'游客') AS bemail, "
+            + "COUNT(*) AS messagecount, MAX(cm.created_at) AS lastmessageat "
+            + "FROM chat_message cm LEFT JOIN busertable u ON u.id=cm.busertable_id "
+            + "GROUP BY cm.session_key ORDER BY lastmessageat DESC")
+    List<Map<String, Object>> chatConversations();
+
+    @Select("SELECT COALESCE(MAX(u.bemail),'游客') FROM chat_message cm "
+            + "LEFT JOIN busertable u ON u.id=cm.busertable_id WHERE cm.session_key=#{sessionKey}")
+    String chatOwner(@Param("sessionKey") String sessionKey);
+
+    /* ---------- 场景组合购 ---------- */
+
+    @Select("SELECT g.id, g.gname, g.goprice, g.grprice, g.gstore, g.gpicture AS picture, g.isshow, "
+            + "g.goodstype_id AS categoryid, t.typename, COALESCE(pc.click_count,0) AS clicks, "
+            + "COALESCE(rs.avgrating,0) AS avgrating, COALESCE(rs.reviewcount,0) AS reviewcount "
+            + "FROM goods g JOIN goodstype t ON t.id=g.goodstype_id "
+            + "LEFT JOIN product_click pc ON pc.goodstable_id=g.id "
+            + "LEFT JOIN (SELECT goodstable_id, AVG(rating) AS avgrating, COUNT(*) AS reviewcount FROM product_review GROUP BY goodstable_id) rs ON rs.goodstable_id=g.id "
+            + "WHERE g.gname=#{name} AND NOT EXISTS (SELECT 1 FROM flash_sale fs2 WHERE fs2.goodstable_id=g.id) LIMIT 1")
+    Map<String, Object> productByName(@Param("name") String name);
+
+    /* ---------- 限时秒杀 ---------- */
+
+    @Select("SELECT fs.id, fs.goodstable_id AS productid, fs.flash_price AS flashprice, fs.sale_time AS saletime, "
+            + "g.gname, g.goprice, g.grprice, g.gstore, g.gpicture AS picture, t.typename, "
+            + "COALESCE(pc.click_count,0) AS clicks, COALESCE(rs.avgrating,0) AS avgrating, "
+            + "COALESCE(rs.reviewcount,0) AS reviewcount "
+            + "FROM flash_sale fs JOIN goods g ON g.id=fs.goodstable_id "
+            + "JOIN goodstype t ON t.id=g.goodstype_id "
+            + "LEFT JOIN product_click pc ON pc.goodstable_id=g.id "
+            + "LEFT JOIN (SELECT goodstable_id, AVG(rating) AS avgrating, COUNT(*) AS reviewcount "
+            + "FROM product_review GROUP BY goodstable_id) rs ON rs.goodstable_id=g.id "
+            + "ORDER BY fs.id DESC LIMIT 1")
+    Map<String, Object> activeFlashSale();
+
+    @Select("SELECT g.id, g.gname, g.grprice, g.gstore, t.typename FROM goods g "
+            + "JOIN goodstype t ON t.id=g.goodstype_id ORDER BY g.id DESC")
+    List<Map<String, Object>> flashSaleCandidates();
+
+    @Insert("INSERT INTO flash_sale(goodstable_id,flash_price,sale_time,created_at) "
+            + "VALUES(#{productId},#{flashPrice},#{saleTime},CURRENT_TIMESTAMP)")
+    int insertFlashSale(@Param("productId") long productId, @Param("flashPrice") BigDecimal flashPrice,
+                        @Param("saleTime") Timestamp saleTime);
+
+    @Delete("DELETE FROM flash_sale")
+    int clearFlashSale();
 }

@@ -5,6 +5,10 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,12 +25,17 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 public class AdminController {
+    private static final DateTimeFormatter FLASH_INPUT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS");
+    private static final DateTimeFormatter FLASH_DISPLAY_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
+
     private final ShopMapper mapper;
     private final ShopService service;
+    private final FlashSaleService flashSaleService;
 
-    public AdminController(ShopMapper mapper, ShopService service) {
+    public AdminController(ShopMapper mapper, ShopService service, FlashSaleService flashSaleService) {
         this.mapper = mapper;
         this.service = service;
+        this.flashSaleService = flashSaleService;
     }
 
     @GetMapping("/admin/login")
@@ -65,8 +74,8 @@ public class AdminController {
                            @RequestParam(defaultValue = "1") int page, Model model) {
         int safePage = Math.max(1, page);
         int size = 10;
-        int total = service.countProducts(q, null, false);
-        model.addAttribute("products", service.products(q, null, false, safePage, size));
+        int total = service.countProducts(q, null, false, false);
+        model.addAttribute("products", service.products(q, null, false, false, safePage, size));
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("page", safePage);
         model.addAttribute("pages", Math.max(1, (int) Math.ceil(total / (double) size)));
@@ -82,7 +91,7 @@ public class AdminController {
         product.put("grprice", null);
         product.put("gstore", 0);
         product.put("picture", null);
-        product.put("categoryId", null);
+        product.put("categoryid", null);
         product.put("isshow", 0);
         model.addAttribute("product", product);
         model.addAttribute("categories", mapper.categories());
@@ -217,11 +226,107 @@ public class AdminController {
         return "admin/stats";
     }
 
+    @GetMapping("/admin/chat")
+    public String chatList(Model model) {
+        model.addAttribute("conversations", mapper.chatConversations());
+        return "admin/chat";
+    }
+
+    @GetMapping("/admin/chat/{sessionKey}")
+    public String chatDetail(@PathVariable String sessionKey, Model model, RedirectAttributes flash) {
+        List<Map<String, Object>> messages = mapper.chatMessages(sessionKey);
+        if (messages.isEmpty()) {
+            flash.addFlashAttribute("notice", "没有找到这段客服对话。");
+            return "redirect:/admin/chat";
+        }
+        model.addAttribute("chatKey", sessionKey);
+        model.addAttribute("chatOwner", mapper.chatOwner(sessionKey));
+        model.addAttribute("messages", messages);
+        return "admin/chat-detail";
+    }
+
+    @GetMapping("/admin/flash-sale")
+    public String flashSalePage(Model model) {
+        Map<String, Object> flashSale = flashSaleService.activeFlashSale();
+        model.addAttribute("flashSale", flashSale);
+        model.addAttribute("flashProducts", flashSaleService.candidates());
+        LocalDateTime inputTime = flashSale == null ? null : toLocalDateTime(flashSale.get("saletime"));
+        if (inputTime == null) {
+            inputTime = LocalDateTime.now().plusHours(1).withSecond(0).withNano(0);
+        }
+        model.addAttribute("flashSaleTimeInput", FLASH_INPUT_FORMAT.format(inputTime));
+        model.addAttribute("flashSaleTimeText", flashSale == null ? "" : FLASH_DISPLAY_FORMAT.format(inputTime));
+        return "admin/flash-sale";
+    }
+
+    @PostMapping("/admin/flash-sale/manual")
+    public String saveFlashSale(@RequestParam(required = false) Long productId,
+                                @RequestParam(required = false) String flashPrice,
+                                @RequestParam String saleTime, RedirectAttributes flash) {
+        LocalDateTime time = parseFlashTime(saleTime);
+        if (time == null) {
+            flash.addFlashAttribute("notice", "秒杀时间格式不正确，请重新选择。");
+            return "redirect:/admin/flash-sale";
+        }
+        String error = flashSaleService.saveManual(productId, flashPrice, time);
+        flash.addFlashAttribute("notice", error == null ? "指定商品秒杀已设置。" : error);
+        return "redirect:/admin/flash-sale";
+    }
+
+    @PostMapping("/admin/flash-sale/random")
+    public String randomFlashSale(@RequestParam String saleTime, RedirectAttributes flash) {
+        LocalDateTime time = parseFlashTime(saleTime);
+        if (time == null) {
+            flash.addFlashAttribute("notice", "秒杀时间格式不正确，请重新选择。");
+            return "redirect:/admin/flash-sale";
+        }
+        String error = flashSaleService.saveRandom(time);
+        flash.addFlashAttribute("notice", error == null ? "随机秒杀已设置，秒杀价为当前售价的 85 折。" : error);
+        return "redirect:/admin/flash-sale";
+    }
+
+    @PostMapping("/admin/flash-sale/cancel")
+    public String cancelFlashSale(RedirectAttributes flash) {
+        flashSaleService.cancel();
+        flash.addFlashAttribute("notice", "当前秒杀已取消，商品已回到商城。");
+        return "redirect:/admin/flash-sale";
+    }
+
     @PostMapping("/admin/logout")
     public String logout(HttpSession session) {
         session.invalidate();
         return "redirect:/admin/login";
     }
+
+    private static LocalDateTime parseFlashTime(String value) {
+        if (value == null || value.isBlank()) {
+            return LocalDateTime.now();
+        }
+        try {
+            return LocalDateTime.parse(value.trim());
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
+    }
+
+    private static LocalDateTime toLocalDateTime(Object value) {
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+        if (value instanceof LocalDateTime dateTime) {
+            return dateTime;
+        }
+        if (value != null) {
+            try {
+                return LocalDateTime.parse(value.toString().replace(' ', 'T'));
+            } catch (DateTimeParseException ex) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+
 
     private static String saveImage(MultipartFile image) throws IOException {
         String extension = StringUtils.getFilenameExtension(image.getOriginalFilename());

@@ -1,0 +1,216 @@
+package com.example.demo.shop;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 本地智能客服：基于商城商品数据回答价格、库存、品类和推荐问题，不依赖外部网络服务。 */
+@Service
+public class ChatService {
+    private static final int MAX_REPLY_LENGTH = 950;
+    private static final List<String> STOP_PHRASES = List.of(
+            "请问", "我想买", "想买", "有没有", "有哪些", "有什么", "多少钱", "什么价格",
+            "价格是多少", "有货吗", "还有吗", "怎么样", "好不好", "推荐一下", "一款", "一件",
+            "一个", "一些", "几款", "商品", "产品", "好物", "这个", "那个", "可以", "库存",
+            "价格", "推荐", "有吗", "有货", "还有", "的", "吗", "呢", "啊", "吧", "我", "你", "还", "有"
+    );
+
+    private final ShopMapper mapper;
+
+    public ChatService(ShopMapper mapper) {
+        this.mapper = mapper;
+    }
+
+    @Transactional
+    public void sendMessage(String sessionKey, Long userId, String question) {
+        mapper.insertChatMessage(sessionKey, userId, "user", question);
+        String reply = buildReply(question, userId);
+        if (reply.length() > MAX_REPLY_LENGTH) {
+            reply = reply.substring(0, MAX_REPLY_LENGTH - 3) + "...";
+        }
+        mapper.insertChatMessage(sessionKey, userId, "assistant", reply);
+    }
+
+    public String buildReply(String rawQuestion, Long userId) {
+        String question = rawQuestion == null ? "" : rawQuestion.trim();
+        String lower = question.toLowerCase(Locale.ROOT);
+        if (lower.isEmpty()) {
+            return "请告诉我你想了解的商品，例如：无线蓝牙耳机多少钱？";
+        }
+
+        String keyword = extractKeyword(question);
+        String normalizedKeyword = normalizeKeyword(keyword);
+
+        if (!normalizedKeyword.isEmpty()) {
+            List<Map<String, Object>> products = mapper.products(normalizedKeyword, null, false, false, 0, 5);
+            if (!products.isEmpty()) {
+                return productReply(products);
+            }
+        }
+
+        Map<String, Object> category = findCategory(lower, normalizedKeyword);
+        if (category != null) {
+            long categoryId = number(category.get("id"));
+            List<Map<String, Object>> categoryProducts = mapper.recommendByCategory(categoryId, null, 4);
+            if (!categoryProducts.isEmpty()) {
+                StringBuilder reply = new StringBuilder("「").append(category.get("typename"))
+                        .append("」分类里目前有这些在售好物：\n");
+                appendProducts(reply, categoryProducts);
+                reply.append("\n想了解哪一件，可以直接问我它的名称。");
+                return reply.toString();
+            }
+            return "「" + category.get("typename") + "」分类下暂时没有在售商品。";
+        }
+
+        if (lower.contains("推荐") || lower.contains("买什么") || lower.contains("有什么")) {
+            return recommendReply(userId);
+        }
+        if (lower.contains("谢谢") || lower.contains("感谢") || lower.contains("thanks")) {
+            return "不客气！希望你挑到喜欢的商品。还想了解什么，随时问我。";
+        }
+        if (lower.contains("你能做什么") || lower.contains("可以问什么") || lower.contains("帮助")
+                || lower.contains("怎么用") || lower.contains("你是谁") || lower.contains("介绍")) {
+            return "我是简选商城的智能客服。你可以问我：某件商品多少钱、还有没有库存、属于什么品类，"
+                    + "也可以让我根据你的浏览偏好推荐商品。\n例如：机械键盘多少钱？ / 有哪些家居商品？ / 给我推荐几件商品。";
+        }
+        if (lower.contains("订单") || lower.contains("支付") || lower.contains("付款") || lower.contains("购买记录")) {
+            return "本商城使用模拟支付，不会产生真实扣款。登录后打开“购买记录”就可以查看已支付订单、"
+                    + "对买过的商品进行评价；也可以在“我的订单”里查看订单状态。";
+        }
+        if (lower.contains("物流") || lower.contains("快递") || lower.contains("发货")) {
+            return "这是课程演示商城，暂未接入真实物流。下单并模拟支付后，订单状态会记录在“我的订单”中。";
+        }
+        if (isGreeting(lower)) {
+            return "你好！我是简选商城智能客服，可以帮你查商品价格、库存、品类，也可以按你的浏览偏好推荐商品。";
+        }
+        return "我暂时没有找到相关商品或答案。你可以试着问我：\n"
+                + "· 无线蓝牙耳机多少钱？\n· 机械键盘还有库存吗？\n· 有哪些家居商品？\n· 给我推荐几件商品";
+    }
+
+    private String productReply(List<Map<String, Object>> products) {
+        if (products.size() == 1) {
+            return describeProduct(products.get(0));
+        }
+        StringBuilder reply = new StringBuilder("我找到了这些相关商品：\n");
+        appendProducts(reply, products);
+        reply.append("\n你想了解哪一件？可以继续说商品名称，我会告诉你价格、库存和品类。");
+        return reply.toString();
+    }
+
+    private String describeProduct(Map<String, Object> product) {
+        StringBuilder reply = new StringBuilder("「").append(product.get("gname")).append("」\n");
+        BigDecimal regular = decimal(product.get("grprice"));
+        Object flashValue = product.get("flashprice");
+        BigDecimal current = sellingPrice(product);
+        if (flashValue != null) {
+            reply.append("· 秒杀价：¥").append(money(current))
+                    .append("（日常价 ¥").append(money(regular)).append("）");
+        } else {
+            reply.append("· 现价：¥").append(money(regular));
+            BigDecimal original = decimal(product.get("goprice"));
+            if (original.compareTo(regular) > 0) {
+                reply.append("（原价 ¥").append(money(original)).append("）");
+            }
+        }
+        reply.append("\n· 库存：");
+        int stock = integer(product.get("gstore"));
+        reply.append(stock > 0 ? stock + " 件" : "暂时缺货");
+        reply.append("\n· 品类：").append(product.get("typename"));
+        reply.append("\n· 热度：已点击 ").append(integer(product.get("clicks"))).append(" 次");
+        reply.append("\n你可以在首页搜索商品名称查看详情。");
+        return reply.toString();
+    }
+
+    private void appendProducts(StringBuilder reply, List<Map<String, Object>> products) {
+        int index = 1;
+        for (Map<String, Object> product : products) {
+            reply.append(index++).append(". ").append(product.get("gname"))
+                    .append("：¥").append(money(sellingPrice(product)));
+            if (product.get("flashprice") != null) {
+                reply.append("（秒杀价）");
+            }
+            int stock = integer(product.get("gstore"));
+            reply.append(stock > 0 ? "，库存 " + stock + " 件" : "，暂时缺货");
+            reply.append("\n");
+        }
+    }
+
+    private static BigDecimal sellingPrice(Map<String, Object> product) {
+        Object flashPrice = product.get("flashprice");
+        return flashPrice == null ? decimal(product.get("grprice")) : decimal(flashPrice);
+    }
+
+    private String recommendReply(Long userId) {
+        List<Map<String, Object>> products = null;
+        String reason = "结合当前热度和你的浏览偏好，为你推荐：\n";
+        if (userId != null) {
+            Long categoryId = mapper.favoriteCategoryByUser(userId);
+            if (categoryId != null) {
+                products = mapper.recommendByCategory(categoryId, null, 3);
+            }
+        }
+        if (products == null || products.isEmpty()) {
+            products = mapper.popularProducts(3);
+        }
+        if (products.isEmpty()) {
+            return "暂时没有可推荐的在售商品。";
+        }
+        StringBuilder reply = new StringBuilder(reason);
+        appendProducts(reply, products);
+        return reply.toString();
+    }
+
+    private Map<String, Object> findCategory(String questionLower, String keyword) {
+        String keywordLower = keyword.toLowerCase(Locale.ROOT);
+        for (Map<String, Object> category : mapper.categories()) {
+            String name = String.valueOf(category.get("typename"));
+            String nameLower = name.toLowerCase(Locale.ROOT);
+            if (questionLower.contains(nameLower)
+                    || (!keywordLower.isEmpty() && (nameLower.contains(keywordLower) || keywordLower.contains(nameLower)))) {
+                return category;
+            }
+        }
+        return null;
+    }
+
+    private String extractKeyword(String question) {
+        String keyword = question.replaceAll("[\\p{Punct}\\s，。！？、；：\"\"''（）()]", "").trim();
+        for (String phrase : STOP_PHRASES) {
+            keyword = keyword.replace(phrase, "");
+        }
+        return keyword.trim();
+    }
+
+    private String normalizeKeyword(String keyword) {
+        String result = keyword.toLowerCase(Locale.ROOT);
+        result = result.replace("充电宝", "电源").replace("水杯", "保温杯").replace("杯子", "杯");
+        result = result.replace("枕头", "枕").replace("护颈枕", "护颈枕");
+        return result;
+    }
+
+    private boolean isGreeting(String lower) {
+        return lower.equals("你好") || lower.equals("您好") || lower.equals("嗨") || lower.equals("hi")
+                || lower.equals("hello") || lower.equals("在吗") || lower.contains("你好")
+                || lower.contains("您好") || lower.contains("hello");
+    }
+
+    private static String money(Object value) {
+        return decimal(value).setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private static BigDecimal decimal(Object value) {
+        return value instanceof BigDecimal decimal ? decimal : new BigDecimal(String.valueOf(value));
+    }
+
+    private static int integer(Object value) {
+        return value instanceof Number number ? number.intValue() : Integer.parseInt(String.valueOf(value));
+    }
+
+    private static long number(Object value) {
+        return value instanceof Number number ? number.longValue() : Long.parseLong(String.valueOf(value));
+    }
+}

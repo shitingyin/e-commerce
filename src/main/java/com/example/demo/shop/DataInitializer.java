@@ -24,7 +24,7 @@ public class DataInitializer {
                 mapper.insertCategory("图书文具");
                 categories = mapper.categories();
             }
-            if (mapper.countProducts(null, null, false) == 0 && !categories.isEmpty()) {
+            if (mapper.countProducts(null, null, false, false) == 0 && !categories.isEmpty()) {
                 long firstCategory = ((Number) categories.get(0).get("id")).longValue();
                 long secondCategory = categories.size() > 1 ? ((Number) categories.get(1).get("id")).longValue() : firstCategory;
                 addProduct(mapper, "无线蓝牙耳机", "299.00", "199.00", 30, firstCategory, 1);

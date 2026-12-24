@@ -10,6 +10,7 @@
         </form>
         <nav class="user-nav">
             <a th:href="@{/favorites}">收藏</a>
+            <a th:if="${userEmail != null}" th:href="@{/purchases}">购买记录</a>
             <a th:href="@{/cart}">购物车 <span class="count" th:text="${cartCount}">0</span></a>
             <a th:if="${userEmail == null}" th:href="@{/login}">登录</a>
             <a th:if="${userEmail == null}" th:href="@{/register}">注册</a>
@@ -21,7 +22,14 @@
 <div th:fragment="notice" class="notice" th:if="${notice != null}" th:text="${notice}"></div>
 <footer th:fragment="siteFooter" class="site-footer">
     <div><strong>简选商城</strong><span>简单浏览，安心选购。</span></div>
-    <a th:href="@{/admin/login}">管理员入口</a>
+    <div class="footer-links">
+        <a th:href="@{/innovation}">创新点说明</a>
+        <a th:href="@{/admin/login}">管理员入口</a>
+    </div>
+
+    <a class="chat-fab" th:href="@{/chat}" aria-label="打开智能客服">
+        <span class="chat-fab-dot"></span>智能客服
+    </a>
 </footer>
 </body>
 </html>

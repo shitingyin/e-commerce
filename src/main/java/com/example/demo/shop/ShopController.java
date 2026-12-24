@@ -3,8 +3,15 @@ package com.example.demo.shop;
 import jakarta.servlet.http.HttpSession;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,24 +25,42 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 public class ShopController {
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final DateTimeFormatter FLASH_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
     private final ShopMapper mapper;
     private final ShopService service;
+    private final FlashSaleService flashSaleService;
 
-    public ShopController(ShopMapper mapper, ShopService service) {
+    public ShopController(ShopMapper mapper, ShopService service, FlashSaleService flashSaleService) {
         this.mapper = mapper;
         this.service = service;
+        this.flashSaleService = flashSaleService;
     }
 
     @GetMapping("/")
     public String home(@RequestParam(required = false) String q,
                        @RequestParam(required = false) Long categoryId,
-                       @RequestParam(defaultValue = "1") int page, Model model) {
+                       @RequestParam(defaultValue = "1") int page, HttpSession session, Model model) {
         int safePage = Math.max(1, page);
         int size = 8;
-        int total = service.countProducts(q, categoryId, true);
+        int total = service.countProducts(q, categoryId, true, true);
         model.addAttribute("categories", mapper.categories());
-        model.addAttribute("products", service.products(q, categoryId, true, safePage, size));
+        model.addAttribute("products", service.products(q, categoryId, true, true, safePage, size));
         model.addAttribute("featured", mapper.featuredProducts());
+        model.addAttribute("recommended", service.recommendForHome(optionalUserId(session)));
+        model.addAttribute("hotProducts", service.popularProducts(5));
+        model.addAttribute("history", recentProducts(session));
+        model.addAttribute("bundles", service.bundleViews());
+        Map<String, Object> flashSale = flashSaleService.activeFlashSale();
+        model.addAttribute("flashSale", flashSale);
+        if (flashSale != null) {
+            BigDecimal regularPrice = decimal(flashSale.get("grprice"));
+            BigDecimal flashPrice = decimal(flashSale.get("flashprice"));
+            model.addAttribute("flashSaleSaving", regularPrice.subtract(flashPrice));
+            model.addAttribute("flashSaleTimeText", flashTimeText(flashSale.get("saletime")));
+            int countdownMillis = ThreadLocalRandom.current().nextInt(5 * 60 * 1000, 55 * 60 * 1000);
+            model.addAttribute("flashCountdownMillis", countdownMillis);
+            model.addAttribute("flashCountdownText", countdownText(countdownMillis));
+        }
         model.addAttribute("q", q == null ? "" : q);
         model.addAttribute("categoryId", categoryId);
         model.addAttribute("page", safePage);
@@ -45,15 +70,35 @@ public class ShopController {
     }
 
     @GetMapping("/product/{id}")
-    public String product(@PathVariable long id, Model model, RedirectAttributes flash) {
+    public String product(@PathVariable long id, HttpSession session, Model model, RedirectAttributes flash) {
         Map<String, Object> product = mapper.product(id);
         if (product == null) {
             flash.addFlashAttribute("notice", "没有找到这件商品。");
             return "redirect:/";
         }
+        service.recordProductView(id, optionalUserId(session));
+        rememberProduct(session, id);
+        if (product.get("clicks") instanceof Number number) {
+            product.put("clicks", number.longValue() + 1);
+        }
+        long categoryId = ((Number) product.get("categoryid")).longValue();
         model.addAttribute("product", product);
         model.addAttribute("categories", mapper.categories());
+        model.addAttribute("recommendations", service.recommendSameCategory(categoryId, id));
+        model.addAttribute("reviewSummary", mapper.productReviewSummary(id));
+        model.addAttribute("reviews", mapper.productReviews(id, 5));
         return "shop/product";
+    }
+
+    @GetMapping("/innovation")
+    public String innovationPage() {
+        return "shop/innovation";
+    }
+
+    @PostMapping("/history/clear")
+    public String clearHistory(HttpSession session) {
+        session.removeAttribute("viewedProductIds");
+        return "redirect:/";
     }
 
     @GetMapping("/register")
@@ -136,7 +181,7 @@ public class ShopController {
     @GetMapping("/cart")
     public String cart(HttpSession session, Model model) {
         List<Map<String, Object>> rows = mapper.cartRows(userId(session));
-        BigDecimal total = rows.stream().map(row -> (BigDecimal) row.get("lineTotal"))
+        BigDecimal total = rows.stream().map(row -> (BigDecimal) row.get("linetotal"))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         model.addAttribute("items", rows);
         model.addAttribute("total", total);
@@ -160,6 +205,17 @@ public class ShopController {
     @PostMapping("/cart/clear")
     public String clearCart(HttpSession session) {
         mapper.clearCart(userId(session));
+        return "redirect:/cart";
+    }
+
+    @PostMapping("/cart/bundle/add")
+    public String addBundle(@RequestParam String bundleKey, HttpSession session, RedirectAttributes flash) {
+        try {
+            String error = service.addBundleToCart(userId(session), bundleKey);
+            flash.addFlashAttribute("notice", error == null ? "组合商品已全部加入购物车。" : error);
+        } catch (IllegalStateException ex) {
+            flash.addFlashAttribute("notice", ex.getMessage());
+        }
         return "redirect:/cart";
     }
 
@@ -227,6 +283,20 @@ public class ShopController {
         return "redirect:/orders/" + id;
     }
 
+    @GetMapping("/purchases")
+    public String purchases(HttpSession session, Model model) {
+        model.addAttribute("items", mapper.purchasedProducts(userId(session)));
+        return "shop/purchases";
+    }
+
+    @PostMapping("/reviews/save")
+    public String saveReview(@RequestParam long productId, @RequestParam int rating,
+                             @RequestParam String content, HttpSession session, RedirectAttributes flash) {
+        String error = service.saveReview(userId(session), productId, rating, content);
+        flash.addFlashAttribute("notice", error == null ? "评价已保存，感谢你的真实反馈。" : error);
+        return "redirect:/purchases";
+    }
+
     @GetMapping("/account")
     public String account() { return "shop/account"; }
 
@@ -246,6 +316,83 @@ public class ShopController {
         }
         flash.addFlashAttribute("notice", error);
         return "redirect:/account";
+    }
+
+    private List<Map<String, Object>> recentProducts(HttpSession session) {
+        List<Long> ids = viewedProductIds(session);
+        if (ids.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Map<Long, Map<String, Object>> rowsById = new HashMap<>();
+        for (Map<String, Object> row : mapper.productsByIds(ids)) {
+            rowsById.put(((Number) row.get("id")).longValue(), row);
+        }
+        List<Map<String, Object>> ordered = new ArrayList<>();
+        for (Long id : ids) {
+            Map<String, Object> row = rowsById.get(id);
+            if (row != null) {
+                ordered.add(row);
+            }
+            if (ordered.size() >= 6) {
+                break;
+            }
+        }
+        return ordered;
+    }
+
+    private static List<Long> viewedProductIds(HttpSession session) {
+        List<Long> ids = new ArrayList<>();
+        Object stored = session.getAttribute("viewedProductIds");
+        if (stored instanceof List<?> items) {
+            for (Object item : items) {
+                if (item instanceof Number number) {
+                    ids.add(number.longValue());
+                }
+            }
+        }
+        return ids;
+    }
+
+    private static void rememberProduct(HttpSession session, long productId) {
+        List<Long> ids = viewedProductIds(session);
+        ids.remove(Long.valueOf(productId));
+        ids.add(0, productId);
+        if (ids.size() > 8) {
+            ids = new ArrayList<>(ids.subList(0, 8));
+        }
+        session.setAttribute("viewedProductIds", ids);
+    }
+
+    private static Long optionalUserId(HttpSession session) {
+        Object userId = session.getAttribute("userId");
+        return userId instanceof Number number ? number.longValue() : null;
+    }
+
+    private static BigDecimal decimal(Object value) {
+        return value instanceof BigDecimal decimal ? decimal : new BigDecimal(String.valueOf(value));
+    }
+
+    private static String flashTimeText(Object value) {
+        LocalDateTime time = null;
+        if (value instanceof Timestamp timestamp) {
+            time = timestamp.toLocalDateTime();
+        } else if (value instanceof LocalDateTime dateTime) {
+            time = dateTime;
+        } else if (value != null) {
+            try {
+                time = LocalDateTime.parse(value.toString().replace(' ', 'T'));
+            } catch (DateTimeParseException ignored) {
+                // 时间格式异常时仍然展示秒杀商品。
+            }
+        }
+        return time == null ? "" : FLASH_TIME_FORMAT.format(time);
+    }
+
+    private static String countdownText(int totalMillis) {
+        int minutes = totalMillis / 60000;
+        int seconds = (totalMillis / 1000) % 60;
+        int millis = totalMillis % 1000;
+        return String.format("%02d:%02d.%03d", minutes, seconds, millis);
     }
 
     private static long userId(HttpSession session) { return ((Number) session.getAttribute("userId")).longValue(); }

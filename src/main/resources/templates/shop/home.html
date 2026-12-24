@@ -5,16 +5,129 @@
 <div th:replace="~{fragments/site :: siteNav}"></div>
 <main class="container">
     <div th:replace="~{fragments/site :: notice}"></div>
+    <section class="flash-sale-hero" th:if="${flashSale != null}">
+        <div class="flash-sale-head">
+            <div class="flash-sale-title">
+                <span class="flash-bolt">⚡</span>
+                <div><p class="flash-kicker">FLASH SALE</p><h2>限时秒杀</h2></div>
+            </div>
+            <div class="flash-sale-timer">
+                <span>距离结束</span>
+                <strong id="flash-countdown" th:attr="data-millis=${flashCountdownMillis}"
+                        th:text="${flashCountdownText}">05:00.000</strong>
+            </div>
+        </div>
+        <div class="flash-sale-body">
+            <div class="flash-product-media">
+                <img th:if="${flashSale.picture != null}" th:src="${flashSale.picture}" th:alt="${flashSale.gname}">
+                <div th:if="${flashSale.picture == null}" class="placeholder mini">
+                    <span th:text="${flashSale.typename}">分类</span>
+                    <strong th:text="${#strings.substring(flashSale.gname,0,1)}">品</strong>
+                </div>
+                <span class="flash-pulse">HURRY UP</span>
+            </div>
+            <div class="flash-product-info">
+                <p class="flash-kicker">TODAY'S FLASH DEAL</p>
+                <h3 th:text="${flashSale.gname}">商品名称</h3>
+                <p class="flash-slogan">手慢无！限时低价，错过再等下一场</p>
+                <div class="flash-sale-price">
+                    <strong>¥<span th:text="${#numbers.formatDecimal(flashSale.flashprice,1,2)}">99.00</span></strong>
+                    <del th:text="${'¥' + #numbers.formatDecimal(flashSale.grprice,1,2)}">¥129.00</del>
+                    <span class="flash-saving" th:text="${'立省 ¥' + #numbers.formatDecimal(flashSaleSaving,1,2)}">立省 ¥0.00</span>
+                </div>
+                <p class="flash-sale-meta">
+                    <span th:if="${flashSaleTimeText != null and flashSaleTimeText != ''}" th:text="${'秒杀时间：' + flashSaleTimeText}">秒杀时间</span>
+                    <span th:text="${flashSale.gstore > 0 ? '仅剩 ' + flashSale.gstore + ' 件' : '已抢光'}">仅剩 10 件</span>
+                </p>
+                <div class="flash-sale-actions">
+                    <form th:if="${flashSale.gstore > 0}" th:action="@{/cart/add}" method="post">
+                        <input type="hidden" name="productId" th:value="${flashSale.productid}">
+                        <input type="hidden" name="quantity" value="1">
+                        <button class="flash-buy-button" type="submit">⚡ 立即抢购</button>
+                    </form>
+                    <a class="flash-detail-link" th:href="@{/product/{id}(id=${flashSale.productid})}">查看详情 →</a>
+                </div>
+            </div>
+        </div>
+        <div class="flash-sale-progress"><span></span></div>
+    </section>
     <section class="hero">
         <div><p class="eyebrow">GOOD THINGS, SIMPLY</p><h1>找到日常里的<br><em>喜欢与实用</em></h1><p>从数码小物到家居好物，轻松挑选适合自己的商品。</p><a class="button button-dark" href="#catalog">开始选购 <span>→</span></a></div>
         <div class="hero-art"><div class="art-disc"></div><div class="art-card"><span>精选好物</span><strong>每天一点<br>生活灵感</strong><small>CURATED FOR YOU</small></div><div class="art-spark">✳</div></div>
+    </section>
+    <section class="recommend-section" id="recommend" th:if="${!recommended.isEmpty()}">
+        <div class="section-heading">
+            <div><p class="eyebrow">FOR YOU</p><h2>猜你喜欢</h2></div>
+            <span class="muted">根据点击热度和你的浏览偏好推荐</span>
+        </div>
+        <div class="product-grid">
+            <th:block th:each="p, pStat : ${recommended}">
+                <article th:replace="~{fragments/product-card :: card(${p}, ${pStat.index})}"></article>
+            </th:block>
+        </div>
+    </section>
+    <section class="bundle-section" id="bundles" th:if="${!bundles.isEmpty()}">
+        <div class="section-heading">
+            <div><p class="eyebrow">CURATED SETS</p><h2>场景组合购</h2></div>
+            <span class="muted">按场景配好的好物，一次加购整套</span>
+        </div>
+        <div class="bundle-grid">
+            <article class="bundle-card" th:each="b : ${bundles}">
+                <div class="bundle-head">
+                    <div>
+                        <span class="eyebrow">COMBO</span>
+                        <h3 th:text="${b.title}">高效学习组合</h3>
+                        <p th:text="${b.subtitle}">组合说明</p>
+                    </div>
+                    <span class="bundle-save" th:if="${b.savings > 0}"
+                          th:text="${'省 ¥' + #numbers.formatDecimal(b.savings,1,2)}">省 ¥0.00</span>
+                </div>
+                <ul class="bundle-items">
+                    <li th:each="item : ${b.items}">
+                        <a th:href="@{/product/{id}(id=${item.id})}" th:text="${item.gname}">商品名称</a>
+                        <span class="bundle-item-meta">
+                            <small th:if="${item['reviewcount'] > 0}" th:text="${'★ ' + #numbers.formatDecimal(item['avgrating'],1,1)}">★ 4.5</small>
+                            <span th:text="${'¥' + #numbers.formatDecimal(item.grprice,1,2)}">¥0.00</span>
+                        </span>
+                    </li>
+                </ul>
+                <div class="bundle-foot">
+                    <div class="bundle-price">
+                        <small>组合价</small>
+                        <strong th:text="${'¥' + #numbers.formatDecimal(b.saleTotal,1,2)}">¥0.00</strong>
+                        <del th:if="${b.originalTotal > b.saleTotal}"
+                             th:text="${'原价 ¥' + #numbers.formatDecimal(b.originalTotal,1,2)}">原价</del>
+                    </div>
+                    <form th:action="@{/cart/bundle/add}" method="post">
+                        <input type="hidden" name="bundleKey" th:value="${b.key}">
+                        <button class="button button-dark" type="submit">一键加购</button>
+                    </form>
+                </div>
+            </article>
+        </div>
     </section>
     <section class="feature-row" th:if="${!featured.isEmpty()}">
         <div class="section-heading"><div><p class="eyebrow">EDITOR'S PICKS</p><h2>本周精选</h2></div><a href="#catalog">浏览全部 →</a></div>
         <div class="feature-strip"><a class="feature-item" th:each="p : ${featured}" th:href="@{/product/{id}(id=${p.id})}">
             <img th:if="${p.picture != null}" th:src="${p.picture}" th:alt="${p.gname}"><div th:if="${p.picture == null}" class="placeholder mini"><span>简选</span></div>
-            <div><span class="tag">精选</span><strong th:text="${p.gname}">商品名称</strong><b>¥<span th:text="${#numbers.formatDecimal(p.grprice,1,2)}">99.00</span></b></div>
+            <div><span class="tag">精选</span><strong th:text="${p.gname}">商品名称</strong><small class="feature-rating" th:if="${p['reviewcount'] > 0}" th:text="${'★ ' + #numbers.formatDecimal(p['avgrating'],1,1)}">★ 4.5</small><b>¥<span th:text="${#numbers.formatDecimal(p.grprice,1,2)}">99.00</span></b></div>
         </a></div>
+    </section>
+    <section class="history-section" id="history" th:if="${!history.isEmpty()}">
+        <div class="section-heading">
+            <div><p class="eyebrow">RECENTLY VIEWED</p><h2>浏览足迹</h2></div>
+            <form th:action="@{/history/clear}" method="post"><button class="text-button" type="submit">清空足迹</button></form>
+        </div>
+        <div class="history-strip">
+            <a class="history-item" th:each="p : ${history}" th:href="@{/product/{id}(id=${p.id})}">
+                <div class="history-thumb">
+                    <img th:if="${p.picture != null}" th:src="${p.picture}" th:alt="${p.gname}">
+                    <div th:if="${p.picture == null}" class="placeholder mini"><strong th:text="${#strings.substring(p.gname,0,1)}">品</strong></div>
+                </div>
+                <strong th:text="${p.gname}">商品名称</strong>
+                <small class="history-rating" th:if="${p['reviewcount'] > 0}" th:text="${'★ ' + #numbers.formatDecimal(p['avgrating'],1,1)}">★ 4.5</small>
+            </a>
+        </div>
     </section>
     <section class="catalog" id="catalog">
         <aside class="categories"><p class="eyebrow">CATEGORIES</p><h3>商品分类</h3><a th:href="@{/}" th:classappend="${categoryId == null} ? ' active' : ''">全部商品</a><a th:each="c : ${categories}" th:href="@{/(categoryId=${c.id},q=${q})}" th:classappend="${categoryId != null and categoryId == c.id} ? ' active' : ''" th:text="${c.typename}">分类</a><div class="category-note"><span>✦</span><p>认真挑选<br>每一件好物</p></div></aside>
@@ -22,14 +135,67 @@
             <div class="section-heading"><div><p class="eyebrow">OUR COLLECTION</p><h2 th:text="${q != '' ? '搜索：' + q : '全部好物'}">全部好物</h2></div><span class="muted" th:text="${totalProducts + ' 件商品'}">0 件商品</span></div>
             <div class="empty-state" th:if="${products.isEmpty()}"><span>⌕</span><h3>暂时没有找到商品</h3><p>试试换个关键词，或浏览其他分类。</p><a class="button button-outline" th:href="@{/}">查看全部商品</a></div>
             <div class="product-grid" th:if="${!products.isEmpty()}">
-                <article class="product-card" th:each="p,stat : ${products}">
-                    <a class="product-image" th:href="@{/product/{id}(id=${p.id})}"><img th:if="${p.picture != null}" th:src="${p.picture}" th:alt="${p.gname}"><div th:if="${p.picture == null}" class="placeholder" th:classappend="${stat.index % 3 == 1} ? ' lilac' : (${stat.index % 3 == 2} ? ' sand' : '')"><span th:text="${p.typename}">分类</span><strong th:text="${#strings.substring(p.gname,0,1)}">品</strong></div><span class="badge" th:if="${p.isshow == 1}">人气精选</span></a>
-                    <div class="product-meta"><small th:text="${p.typename}">分类</small><a th:href="@{/product/{id}(id=${p.id})}" th:text="${p.gname}">商品标题</a><div class="price-line"><strong>¥<span th:text="${#numbers.formatDecimal(p.grprice,1,2)}">99.00</span></strong><del th:if="${p.goprice > p.grprice}" th:text="${'¥' + #numbers.formatDecimal(p.goprice,1,2)}">¥129.00</del><span class="stock" th:text="${'库存 ' + p.gstore}">库存 10</span></div></div>
-                </article>
+                <th:block th:each="p, stat : ${products}">
+                    <article th:replace="~{fragments/product-card :: card(${p}, ${stat.index})}"></article>
+                </th:block>
             </div>
             <div class="pagination" th:if="${pages > 1}"><a th:if="${page > 1}" th:href="@{/(q=${q},categoryId=${categoryId},page=${page-1})}">← 上一页</a><span th:text="${page + ' / ' + pages}">1 / 1</span><a th:if="${page < pages}" th:href="@{/(q=${q},categoryId=${categoryId},page=${page+1})}">下一页 →</a></div>
         </div>
     </section>
+    <section class="ranking-section" id="ranking" th:if="${!hotProducts.isEmpty()}">
+        <div class="section-heading">
+            <div><p class="eyebrow">TRENDING NOW</p><h2>人气热销榜</h2></div>
+            <span class="muted">按商品真实点击次数排序</span>
+        </div>
+        <div class="ranking-grid">
+            <a class="ranking-item" th:each="p, pStat : ${hotProducts}" th:href="@{/product/{id}(id=${p.id})}">
+                <span class="rank" th:text="${pStat.count}">1</span>
+                <div class="ranking-thumb">
+                    <img th:if="${p.picture != null}" th:src="${p.picture}" th:alt="${p.gname}">
+                    <div th:if="${p.picture == null}" class="placeholder mini"><strong th:text="${#strings.substring(p.gname,0,1)}">品</strong></div>
+                </div>
+                <div class="ranking-info">
+                    <strong th:text="${p.gname}">商品名称</strong>
+                    <small><span th:text="${'点击 ' + p.clicks + ' 次'}">点击 0 次</span><span th:if="${p['reviewcount'] > 0}" th:text="${' · ★ ' + #numbers.formatDecimal(p['avgrating'],1,1)}"> · ★ 4.5</span></small>
+                </div>
+                <b th:text="${'¥' + #numbers.formatDecimal(p.grprice,1,2)}">¥0.00</b>
+            </a>
+        </div>
+    </section>
 </main>
 <div th:replace="~{fragments/site :: siteFooter}"></div>
+<script th:if="${flashSale != null}">
+    (function () {
+        var countdown = document.getElementById('flash-countdown');
+        if (!countdown) return;
+        var remaining = parseInt(countdown.getAttribute('data-millis'), 10) || 0;
+        function pad(value, length) {
+            var text = '' + value;
+            while (text.length < length) {
+                text = '0' + text;
+            }
+            return text;
+        }
+        function render() {
+            var minutes = Math.floor(remaining / 60000);
+            var seconds = Math.floor((remaining % 60000) / 1000);
+            var millis = Math.floor(remaining % 1000);
+            countdown.textContent = pad(minutes, 2) + ':' + pad(seconds, 2) + '.' + pad(millis, 3);
+        }
+        render();
+        var last = performance.now();
+        function tick(now) {
+            remaining -= now - last;
+            last = now;
+            if (remaining <= 0) {
+                remaining = 0;
+                render();
+                return;
+            }
+            render();
+            requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+    })();
+</script>
 </body></html>

@@ -27,8 +27,10 @@ public class ViewAdvice {
     public String activeMenu(HttpServletRequest request) {
         String uri = request.getRequestURI();
         if (uri.startsWith("/admin/products")) return "products";
+        if (uri.startsWith("/admin/flash-sale")) return "flash";
         if (uri.startsWith("/admin/categories")) return "categories";
         if (uri.startsWith("/admin/orders")) return "orders";
+        if (uri.startsWith("/admin/chat")) return "chat";
         if (uri.startsWith("/admin/stats")) return "stats";
         return "home";
     }
