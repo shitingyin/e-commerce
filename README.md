@@ -20,6 +20,10 @@
 
 如果数据库用户名不是 root，再增加 DB_USERNAME=你的用户名。默认连接地址已经是 localhost:3306/ecommerce_platform；其他地址可以通过 DB_URL 覆盖。也可以在操作系统环境变量中配置这些值。
 
+### 配置 DeepSeek 智能客服
+
+项目根目录的 `.env.example` 是配置示例。创建本地 `.env` 文件并填写 `DEEPSEEK_API_KEY=你的密钥`，也可以在 IDEA 运行配置的环境变量中设置 `DEEPSEEK_API_KEY`。`.env` 已加入 Git 忽略规则，不会上传到仓库。Base URL 默认是 `https://api.deepseek.com`，模型默认是 `deepseek-flash`；未配置密钥或 API 暂时不可用时，客服会使用内置商品问答作为备用回答。
+
 第一次启动管理员账号为 admin，密码为 admin123，入口在首页页脚“管理员入口”。请仅用于本地课程演示，准备长期使用时应修改默认密码。
 
 ## 页面地址

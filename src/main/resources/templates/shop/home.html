@@ -130,7 +130,7 @@
         </div>
     </section>
     <section class="catalog" id="catalog">
-        <aside class="categories"><p class="eyebrow">CATEGORIES</p><h3>商品分类</h3><a th:href="@{/}" th:classappend="${categoryId == null} ? ' active' : ''">全部商品</a><a th:each="c : ${categories}" th:href="@{/(categoryId=${c.id},q=${q})}" th:classappend="${categoryId != null and categoryId == c.id} ? ' active' : ''" th:text="${c.typename}">分类</a><div class="category-note"><span>✦</span><p>认真挑选<br>每一件好物</p></div></aside>
+        <aside class="categories"><p class="eyebrow">CATEGORIES</p><h3>商品分类</h3><a th:href="@{/(q=${q})} + '#catalog'" th:classappend="${categoryId == null} ? ' active' : ''">全部商品</a><a th:each="c : ${categories}" th:href="@{/(categoryId=${c.id},q=${q})} + '#catalog'" th:classappend="${categoryId != null and categoryId == c.id} ? ' active' : ''" th:text="${c.typename}">分类</a><div class="category-note"><span>✦</span><p>认真挑选<br>每一件好物</p></div></aside>
         <div class="catalog-main">
             <div class="section-heading"><div><p class="eyebrow">OUR COLLECTION</p><h2 th:text="${q != '' ? '搜索：' + q : '全部好物'}">全部好物</h2></div><span class="muted" th:text="${totalProducts + ' 件商品'}">0 件商品</span></div>
             <div class="empty-state" th:if="${products.isEmpty()}"><span>⌕</span><h3>暂时没有找到商品</h3><p>试试换个关键词，或浏览其他分类。</p><a class="button button-outline" th:href="@{/}">查看全部商品</a></div>

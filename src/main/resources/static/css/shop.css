@@ -306,3 +306,8 @@ th { font-size: 12px; }
 
 
 .admin-auth { position: relative; padding-bottom: 64px; }
+
+.category-add-form { display: flex; align-items: center; gap: 12px; max-width: 560px; margin: 14px 0 28px; }
+.category-add-form input { flex: 1 1 360px; min-width: 0; }
+.category-add-form .button { flex: 0 0 auto; min-width: 118px; min-height: 44px; white-space: nowrap; }
+@media(max-width:600px) { .category-add-form { align-items: stretch; flex-direction: column; } .category-add-form input { flex: 0 0 auto; } .category-add-form .button { align-self: flex-start; } }

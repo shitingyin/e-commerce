@@ -7,9 +7,9 @@
     <div th:replace="~{fragments/site :: notice}"></div>
     <div class="chat-heading">
         <div><p class="eyebrow">AI CUSTOMER CARE</p><h1 class="page-title">智能客服</h1></div>
-        <span class="chat-status"><span class="chat-status-dot"></span>本地商品知识库在线</span>
+        <span class="chat-status"><span class="chat-status-dot"></span>DeepSeek AI 助手</span>
     </div>
-    <p class="small muted chat-lead">可以问我商品的价格、库存、品类和推荐，也可以让我帮你按浏览偏好挑选商品。对话会同步保存在管理员端。</p>
+    <p class="small muted chat-lead">可以问我商品的价格、库存、品类和推荐。消息会发送至 DeepSeek 生成回答，并同步保存在管理员端；如果接口暂时不可用，会改用本地商品问答。</p>
     <section class="chat-card">
         <div class="chat-messages" id="chatMessages">
             <div class="chat-row from-assistant" th:if="${chatMessages.isEmpty()}">

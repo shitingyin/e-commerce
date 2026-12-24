@@ -2,15 +2,26 @@ package com.example.demo.shop;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
-/** 本地智能客服：基于商城商品数据回答价格、库存、品类和推荐问题，不依赖外部网络服务。 */
+/** 连接 DeepSeek，为商城顾客解答问题；接口不可用时保留本地应答。 */
 @Service
 public class ChatService {
+    private static final Logger LOGGER = LoggerFactory.getLogger(ChatService.class);
     private static final int MAX_REPLY_LENGTH = 950;
     private static final List<String> STOP_PHRASES = List.of(
             "请问", "我想买", "想买", "有没有", "有哪些", "有什么", "多少钱", "什么价格",
@@ -20,19 +31,102 @@ public class ChatService {
     );
 
     private final ShopMapper mapper;
+    private final RestClient restClient;
+    private final String apiKey;
+    private final String model;
 
-    public ChatService(ShopMapper mapper) {
+    public ChatService(ShopMapper mapper,
+                       @Value("${deepseek.api-key:}") String apiKey,
+                       @Value("${deepseek.base-url:https://api.deepseek.com}") String baseUrl,
+                       @Value("${deepseek.model:deepseek-flash}") String model) {
         this.mapper = mapper;
+        this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.model = model;
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build());
+        requestFactory.setReadTimeout(Duration.ofSeconds(45));
+        this.restClient = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory).build();
     }
 
     @Transactional
     public void sendMessage(String sessionKey, Long userId, String question) {
+        List<Map<String, Object>> history = mapper.chatMessages(sessionKey);
         mapper.insertChatMessage(sessionKey, userId, "user", question);
-        String reply = buildReply(question, userId);
+        String reply = answer(question, userId, history);
         if (reply.length() > MAX_REPLY_LENGTH) {
             reply = reply.substring(0, MAX_REPLY_LENGTH - 3) + "...";
         }
         mapper.insertChatMessage(sessionKey, userId, "assistant", reply);
+    }
+
+    private String answer(String question, Long userId, List<Map<String, Object>> history) {
+        String fallback = buildReply(question, userId);
+        if (apiKey.isBlank()) {
+            return fallback;
+        }
+
+        List<Map<String, Object>> messages = new ArrayList<>();
+        messages.add(Map.of("role", "system", "content", systemPrompt()));
+        int firstMessage = Math.max(0, history.size() - 8);
+        for (int i = firstMessage; i < history.size(); i++) {
+            Map<String, Object> item = history.get(i);
+            Object sender = item.get("sender");
+            Object content = item.get("content");
+            if (("user".equals(sender) || "assistant".equals(sender)) && content instanceof String text) {
+                messages.add(Map.of("role", sender.toString(), "content", text));
+            }
+        }
+        messages.add(Map.of("role", "user", "content", question));
+
+        try {
+            Map response = restClient.post()
+                    .uri("/chat/completions")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("Authorization", "Bearer " + apiKey)
+                    .body(Map.of("model", model, "messages", messages, "stream", false))
+                    .retrieve()
+                    .body(Map.class);
+            if (response != null && response.get("choices") instanceof List<?> choices && !choices.isEmpty()
+                    && choices.get(0) instanceof Map<?, ?> choice
+                    && choice.get("message") instanceof Map<?, ?> message
+                    && message.get("content") instanceof String answer && !answer.isBlank()) {
+                return answer.trim();
+            }
+        } catch (RestClientException exception) {
+            LOGGER.warn("DeepSeek request failed; using the local customer-service reply ({})",
+                    exception.getClass().getSimpleName());
+        }
+        return fallback;
+    }
+
+    private String systemPrompt() {
+        StringBuilder prompt = new StringBuilder("你是简选商城的智能客服，请用中文简洁、友善地回答。")
+                .append("回答价格、库存、分类等问题时，只能依据下面的实时商品数据，不要编造；找不到时请明确说明。")
+                .append("商城使用模拟支付，不会真实扣款，也没有接入真实物流。")
+                .append("如果用户的问题与商城无关，请礼貌地说明你主要协助处理商城咨询。\n")
+                .append("当前在售商品：\n");
+        int count = 0;
+        for (Map<String, Object> product : mapper.products(null, null, false, false, 0, 30)) {
+            if (integer(product.get("isshow")) != 1) {
+                continue;
+            }
+            prompt.append("- ").append(product.get("gname"))
+                    .append("；分类：").append(product.get("typename"))
+                    .append("；售价：¥").append(money(product.get("grprice")))
+                    .append("；库存：").append(integer(product.get("gstore"))).append("件");
+            if (product.get("flashprice") != null) {
+                prompt.append("；秒杀价：¥").append(money(product.get("flashprice")));
+            }
+            prompt.append("\n");
+            count++;
+            if (count >= 20) {
+                break;
+            }
+        }
+        if (count == 0) {
+            prompt.append("当前没有可展示的在售商品。\n");
+        }
+        return prompt.toString();
     }
 
     public String buildReply(String rawQuestion, Long userId) {
