@@ -130,7 +130,12 @@ public class ShopController {
     }
 
     @GetMapping("/login")
-    public String loginPage() { return "shop/login"; }
+    public String loginPage(@RequestParam(required = false) String required, Model model) {
+        if ("1".equals(required)) {
+            model.addAttribute("notice", "请先登录，再继续操作；登录后会回到你刚才查看的页面。");
+        }
+        return "shop/login";
+    }
 
     @PostMapping("/login")
     public String login(@RequestParam String email, @RequestParam String password,
@@ -146,6 +151,12 @@ public class ShopController {
         }
         session.setAttribute("userId", ((Number) user.get("id")).longValue());
         session.setAttribute("userEmail", user.get("bemail"));
+        Object savedTarget = session.getAttribute("afterLoginUrl");
+        session.removeAttribute("afterLoginUrl");
+        if (savedTarget instanceof String target && target.startsWith("/") && !target.startsWith("//")
+                && !target.contains("\r") && !target.contains("\n")) {
+            return "redirect:" + target;
+        }
         return "redirect:/";
     }
 

@@ -151,7 +151,8 @@ public interface ShopMapper {
     @Insert("INSERT INTO admin(aname,apwd) VALUES(#{name},#{password})")
     int insertAdmin(@Param("name") String name, @Param("password") String password);
 
-    @Select("SELECT id,gname,grprice,gstore,gpicture FROM goods WHERE id=#{id}")
+    @Select("SELECT g.id,g.gname,COALESCE(fs.flash_price,g.grprice) AS grprice,g.gstore,g.gpicture,g.isshow "
+            + "FROM goods g LEFT JOIN flash_sale fs ON fs.goodstable_id=g.id WHERE g.id=#{id}")
     Map<String, Object> productForCart(@Param("id") long id);
 
     @Insert("INSERT INTO cart(busertable_id,goodstable_id,shoppingnum) VALUES(#{userId},#{productId},#{quantity}) "

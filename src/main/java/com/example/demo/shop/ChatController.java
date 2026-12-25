@@ -37,7 +37,11 @@ public class ChatController {
             flash.addFlashAttribute("notice", "单条咨询请控制在 500 个字符以内。");
             return "redirect:/chat";
         }
-        chatService.sendMessage(conversationKey(session), optionalUserId(session), text);
+        Long orderId = chatService.sendMessage(conversationKey(session), optionalUserId(session), text);
+        if (orderId != null) {
+            flash.addFlashAttribute("notice", "AI 已创建待支付订单，请核对商品和金额后点击“模拟支付”。");
+            return "redirect:/orders/" + orderId;
+        }
         return "redirect:/chat";
     }
 

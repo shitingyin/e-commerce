@@ -213,6 +213,32 @@ public class ShopService {
     }
 
     @Transactional
+    public Long placeDirectOrder(long userId, long productId, int quantity) {
+        if (quantity < 1 || quantity > 99) {
+            throw new IllegalStateException("下单数量必须在 1 到 99 件之间。");
+        }
+        Map<String, Object> product = mapper.productForCart(productId);
+        if (product == null || integer(product.get("isshow")) != 1) {
+            throw new IllegalStateException("这件商品当前不可购买，请重新选择在售商品。");
+        }
+        if (integer(product.get("gstore")) < quantity) {
+            throw new IllegalStateException("库存不足，当前最多可购买 " + integer(product.get("gstore")) + " 件。");
+        }
+
+        BigDecimal unitPrice = decimal(product.get("grprice"));
+        if (mapper.reduceStock(productId, quantity) != 1) {
+            throw new IllegalStateException("库存刚刚发生变化，请稍后重试。");
+        }
+        Map<String, Object> order = new HashMap<>();
+        order.put("userId", userId);
+        order.put("amount", unitPrice.multiply(BigDecimal.valueOf(quantity)));
+        mapper.insertOrder(order);
+        long orderId = number(order.get("id"));
+        mapper.insertOrderDetail(orderId, productId, quantity, unitPrice);
+        return orderId;
+    }
+
+    @Transactional
     public String changePassword(long userId, String oldPassword, String newPassword) {
         Map<String, Object> user = mapper.userById(userId);
         if (user == null) return "账户不存在，请重新登录。";

@@ -8,6 +8,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,15 +33,17 @@ public class ChatService {
     );
 
     private final ShopMapper mapper;
+    private final ShopService shopService;
     private final RestClient restClient;
     private final String apiKey;
     private final String model;
 
-    public ChatService(ShopMapper mapper,
+    public ChatService(ShopMapper mapper, ShopService shopService,
                        @Value("${deepseek.api-key:}") String apiKey,
                        @Value("${deepseek.base-url:https://api.deepseek.com}") String baseUrl,
                        @Value("${deepseek.model:deepseek-flash}") String model) {
         this.mapper = mapper;
+        this.shopService = shopService;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = model;
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(
@@ -49,14 +53,101 @@ public class ChatService {
     }
 
     @Transactional
-    public void sendMessage(String sessionKey, Long userId, String question) {
+    public Long sendMessage(String sessionKey, Long userId, String question) {
         List<Map<String, Object>> history = mapper.chatMessages(sessionKey);
         mapper.insertChatMessage(sessionKey, userId, "user", question);
-        String reply = answer(question, userId, history);
+        OrderReply orderReply = handleOrderRequest(question, userId);
+        String reply = orderReply == null ? answer(question, userId, history) : orderReply.message();
         if (reply.length() > MAX_REPLY_LENGTH) {
             reply = reply.substring(0, MAX_REPLY_LENGTH - 3) + "...";
         }
         mapper.insertChatMessage(sessionKey, userId, "assistant", reply);
+        return orderReply == null ? null : orderReply.orderId();
+    }
+
+    private OrderReply handleOrderRequest(String question, Long userId) {
+        String lower = question.toLowerCase(Locale.ROOT);
+        if (lower.contains("不下单") || lower.contains("不要下单") || lower.contains("取消下单")) {
+            return null;
+        }
+        boolean explicitOrder = lower.contains("下单") || lower.contains("订购") || lower.contains("帮我买")
+                || lower.contains("替我买") || lower.contains("直接买") || lower.contains("直接购买")
+                || lower.contains("我要购买");
+        if (!explicitOrder) {
+            return null;
+        }
+
+        Map<String, Object> selected = null;
+        String selectedName = null;
+        for (Map<String, Object> product : mapper.products(null, null, false, false, 0, 100)) {
+            Object visible = product.get("isshow");
+            Object nameValue = product.get("gname");
+            if (!(visible instanceof Number number) || number.intValue() != 1 || nameValue == null) {
+                continue;
+            }
+            String name = nameValue.toString();
+            if (question.contains(name) && (selectedName == null || name.length() > selectedName.length())) {
+                selected = product;
+                selectedName = name;
+            }
+        }
+        if (selected == null) {
+            return new OrderReply("我可以帮你创建待支付订单。请按“帮我下单 商品完整名称 数量”发送，例如：帮我下单 无线蓝牙耳机 2件。", null);
+        }
+        if (userId == null) {
+            return new OrderReply("下单需要先登录。请先登录，再回到客服发送“帮我下单 " + selectedName + " 1件”。", null);
+        }
+
+        int quantity = parseQuantity(question, selectedName);
+        if (quantity < 1 || quantity > 99) {
+            return new OrderReply("每次可以购买 1 到 99 件，请重新发送商品名称和数量。", null);
+        }
+        long productId = number(selected.get("id"));
+        try {
+            Long orderId = shopService.placeDirectOrder(userId, productId, quantity);
+            return new OrderReply("已为你创建待支付订单 #" + orderId + "，请核对商品、数量和金额，再点击模拟支付。", orderId);
+        } catch (IllegalStateException exception) {
+            return new OrderReply("暂时无法创建订单：" + exception.getMessage(), null);
+        }
+    }
+
+    private static int parseQuantity(String question, String productName) {
+        String remaining = question.replace(productName, " ");
+        Matcher digits = Pattern.compile("(?<!\\d)(\\d{1,3})\\s*(?:件|个|台|本|套|只|双|份)").matcher(remaining);
+        if (digits.find()) {
+            return Integer.parseInt(digits.group(1));
+        }
+        Matcher chinese = Pattern.compile("([一二两三四五六七八九十]+)\\s*(?:件|个|台|本|套|只|双|份)").matcher(remaining);
+        if (chinese.find()) {
+            return parseChineseQuantity(chinese.group(1));
+        }
+        return 1;
+    }
+
+    private static int parseChineseQuantity(String value) {
+        if ("十".equals(value)) return 10;
+        int tenAt = value.indexOf('十');
+        if (tenAt >= 0) {
+            int tens = tenAt == 0 ? 1 : chineseDigit(value.charAt(0));
+            int ones = tenAt == value.length() - 1 ? 0 : chineseDigit(value.charAt(tenAt + 1));
+            return tens * 10 + ones;
+        }
+        return chineseDigit(value.charAt(0));
+    }
+
+    private static int chineseDigit(char digit) {
+        return switch (digit) {
+            case '一' -> 1;
+            case '二', '两' -> 2;
+            case '三' -> 3;
+            case '四' -> 4;
+            case '五' -> 5;
+            case '六' -> 6;
+            case '七' -> 7;
+            case '八' -> 8;
+            case '九' -> 9;
+            default -> 0;
+        };
     }
 
     private String answer(String question, Long userId, List<Map<String, Object>> history) {
@@ -102,6 +193,7 @@ public class ChatService {
     private String systemPrompt() {
         StringBuilder prompt = new StringBuilder("你是简选商城的智能客服，请用中文简洁、友善地回答。")
                 .append("回答价格、库存、分类等问题时，只能依据下面的实时商品数据，不要编造；找不到时请明确说明。")
+                .append("只有在系统已创建待支付订单时才可以告诉用户订单已创建，不要声称你已经替用户下单。")
                 .append("商城使用模拟支付，不会真实扣款，也没有接入真实物流。")
                 .append("如果用户的问题与商城无关，请礼貌地说明你主要协助处理商城咨询。\n")
                 .append("当前在售商品：\n");
@@ -306,5 +398,8 @@ public class ChatService {
 
     private static long number(Object value) {
         return value instanceof Number number ? number.longValue() : Long.parseLong(String.valueOf(value));
+    }
+
+    private record OrderReply(String message, Long orderId) {
     }
 }

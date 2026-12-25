@@ -21,10 +21,26 @@ public class AuthInterceptor implements HandlerInterceptor {
                 || uri.startsWith("/purchases") || uri.startsWith("/reviews")
                 || uri.startsWith("/account")) {
             if (request.getSession().getAttribute("userId") == null) {
+                request.getSession().setAttribute("afterLoginUrl", returnTarget(request, uri));
                 response.sendRedirect("/login?required=1");
                 return false;
             }
         }
         return true;
+    }
+
+    private static String returnTarget(HttpServletRequest request, String uri) {
+        if ("POST".equalsIgnoreCase(request.getMethod())) {
+            if (uri.matches("/orders/\\d+/pay")) {
+                return uri.substring(0, uri.length() - "/pay".length());
+            }
+            if (uri.startsWith("/cart/")) return "/cart";
+            if (uri.startsWith("/favorites")) return "/favorites";
+            if (uri.startsWith("/reviews")) return "/purchases";
+            if (uri.startsWith("/account")) return "/account";
+            return "/";
+        }
+        String query = request.getQueryString();
+        return query == null || query.isBlank() ? uri : uri + "?" + query;
     }
 }
